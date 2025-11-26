@@ -1,10 +1,195 @@
+/**
+ * @file firestore.rules
+ * @description Security rules for the KashiKanri (Loan Management) application.
+ *
+ * ## Core Philosophy
+ * This ruleset enforces a strict Role-Based Access Control (RBAC) model. All operations are restricted to authenticated users who have been explicitly granted either an 'admin' or 'editor' role. There is no public access to any data, nor is there a 'borrower' role for end-users to view their own information. The system is designed exclusively for internal management by loan officers or administrators.
+ *
+ * ## Data Structure
+ * The data is organized hierarchically. Core borrower information is stored in the top-level `/borrowers` collection. All data related to a specific borrower—such as their loans, documents, and loan-specific fees—is nested in subcollections under that borrower's document (e.g., `/borrowers/{borrowerId}/loans/{loanId}`). This structure provides clear ownership context. User roles and global fees are maintained in separate top-level collections for clean separation of concerns.
+ *
+ * ## Key Security Decisions
+ * - **Strictly Role-Based**: Access is entirely contingent on a user's role. A user's role is determined by the existence of a document corresponding to their UID in either the `/roles_admin` or `/roles_editor` collections.
+ * - **No Public Access**: All read and write operations are denied by default and require a valid role.
+ * - **Admin vs. Editor Roles**: Admins have full CRUD access to all data and are the only ones who can manage user roles. Editors have full CRUD access to borrower and loan data but cannot manage roles or delete top-level borrower records, providing a safer level of access for daily operations.
+ * - **Denormalization for Authorization**: Roles are stored in dedicated collections (`/roles_admin`, `/roles_editor`) for fast, efficient lookups using `exists()`. This avoids embedding role information in user profiles or JWT claims, making role management more direct.
+ * - **Structural Segregation**: Global fees (applicable to all loans) are stored in a top-level `/fees` collection. Fees specific to a single loan are nested within that loan's subcollection path. This separation ensures that rules for global vs. specific items are simple and unambiguous.
+ */
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Allow read/write access to all documents for authenticated users
-    match /{document=**} {
-      allow read, write: if request.auth != null;
+
+    // -------------------------------------------------------------------------
+    // Helper Functions
+    // -------------------------------------------------------------------------
+
+    /**
+     * Checks if a user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    /**
+     * Checks if the currently authenticated user has an 'admin' role.
+     * Role is granted if a document with the user's UID exists in the roles_admin collection.
+     */
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    /**
+     * Checks if the currently authenticated user has an 'editor' role.
+     * Role is granted if a document with the user's UID exists in the roles_editor collection.
+     */
+    function isEditor() {
+      return isSignedIn() && exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
+    }
+
+    /**
+     * Checks if the user is either an 'admin' or an 'editor'.
+     * This is the primary role check for general data access.
+     */
+    function isEditorOrAdmin() {
+      return isAdmin() || isEditor();
+    }
+
+    /**
+     * Verifies that a document being updated or deleted actually exists.
+     * Prevents writes to non-existent paths.
+     */
+    function isExistingDoc() {
+      return resource != null;
+    }
+
+
+    // -------------------------------------------------------------------------
+    // Role Management Collections
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Manages the list of administrators. Only other admins can view or modify this list.
+     * @path /roles_admin/{uid}
+     * @allow (get) An admin can check if another user is an admin: `get /roles_admin/some_other_admin_uid`
+     * @deny (create) An editor cannot add themselves as an admin: `create /roles_admin/editor_uid`
+     * @principle Prevents privilege escalation by restricting role management to the highest privilege level (admin).
+     */
+    match /roles_admin/{uid} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin() && isExistingDoc();
+      allow delete: if isAdmin() && isExistingDoc();
+    }
+
+    /**
+     * @description Manages the list of editors. Only admins can assign or revoke editor privileges.
+     * @path /roles_editor/{uid}
+     * @allow (create) An admin can grant editor access to a new user: `create /roles_editor/new_user_uid`
+     * @deny (list) An editor cannot list all other editors: `list /roles_editor`
+     * @principle Centralizes user management under the admin role to maintain a clear chain of authority.
+     */
+    match /roles_editor/{uid} {
+      allow get: if isAdmin();
+      allow list: if isAdmin();
+      allow create: if isAdmin();
+      allow update: if isAdmin() && isExistingDoc();
+      allow delete: if isAdmin() && isExistingDoc();
+    }
+
+
+    // -------------------------------------------------------------------------
+    // Core Data Collections
+    // -------------------------------------------------------------------------
+
+    /**
+     * @description Manages borrower records. Writable by editors and admins, but deletable only by admins to prevent accidental data loss.
+     * @path /borrowers/{borrowerId}
+     * @allow (create) An editor can create a new borrower record: `create /borrowers/new_borrower_id`
+     * @deny (delete) An editor cannot delete a borrower record: `delete /borrowers/some_borrower_id`
+     * @principle Enforces role-based access control. A more privileged role (admin) is required for destructive top-level actions.
+     */
+    match /borrowers/{borrowerId} {
+      allow get: if isEditorOrAdmin();
+      allow list: if isEditorOrAdmin();
+      allow create: if isEditorOrAdmin();
+      allow update: if isEditorOrAdmin() && isExistingDoc();
+      allow delete: if isAdmin() && isExistingDoc();
+
+      /**
+       * @description Manages documents associated with a specific borrower.
+       * @path /borrowers/{borrowerId}/documents/{documentId}
+       * @allow (create) An editor can upload a document for a borrower.
+       * @deny (update) An unauthenticated user cannot modify a document.
+       * @principle Ensures data integrity by validating that the `borrowerId` in the document matches the path.
+       */
+      match /documents/{documentId} {
+        allow get: if isEditorOrAdmin();
+        allow list: if isEditorOrAdmin();
+        allow create: if isEditorOrAdmin() && request.resource.data.borrowerId == borrowerId;
+        allow update: if isEditorOrAdmin() && isExistingDoc() && request.resource.data.borrowerId == resource.data.borrowerId;
+        allow delete: if isEditorOrAdmin() && isExistingDoc();
+      }
+
+      /**
+       * @description Manages loans associated with a specific borrower.
+       * @path /borrowers/{borrowerId}/loans/{loanId}
+       * @allow (create) An admin can create a new loan for a borrower.
+       * @deny (create) A request with a mismatched `borrowerId` in the data body will be rejected.
+       * @principle Enforces relational integrity between a loan and its parent borrower document.
+       */
+      match /loans/{loanId} {
+        allow get: if isEditorOrAdmin();
+        allow list: if isEditorOrAdmin();
+        allow create: if isEditorOrAdmin() && request.resource.data.borrowerId == borrowerId;
+        allow update: if isEditorOrAdmin() && isExistingDoc() && request.resource.data.borrowerId == resource.data.borrowerId;
+        allow delete: if isEditorOrAdmin() && isExistingDoc();
+
+        /**
+         * @description Manages repayments for a specific loan.
+         * @path /borrowers/{borrowerId}/loans/{loanId}/repayments/{repaymentId}
+         * @allow (create) An editor can record a repayment for a loan.
+         * @deny (update) An anonymous user cannot alter repayment history.
+         * @principle Protects nested financial records by inheriting role-based permissions from parent context.
+         */
+        match /repayments/{repaymentId} {
+          allow get: if isEditorOrAdmin();
+          allow list: if isEditorOrAdmin();
+          allow create: if isEditorOrAdmin() && request.resource.data.loanId == loanId;
+          allow update: if isEditorOrAdmin() && isExistingDoc() && request.resource.data.loanId == resource.data.loanId;
+          allow delete: if isEditorOrAdmin() && isExistingDoc();
+        }
+
+        /**
+         * @description Manages fees specific to a single loan (e.g., a late fee).
+         * @path /borrowers/{borrowerId}/loans/{loanId}/fees/{feeId}
+         * @allow (create) An admin can add a late fee to a specific loan.
+         * @deny (create) Cannot create a fee here that is marked as 'global'.
+         * @principle Enforces structural segregation by ensuring only non-global fees are stored in this subcollection.
+         */
+        match /fees/{feeId} {
+          allow get: if isEditorOrAdmin();
+          allow list: if isEditorOrAdmin();
+          allow create: if isEditorOrAdmin() && request.resource.data.loanId == loanId && request.resource.data.isGlobal == false;
+          allow update: if isEditorOrAdmin() && isExistingDoc() && request.resource.data.loanId == resource.data.loanId && request.resource.data.isGlobal == resource.data.isGlobal;
+          allow delete: if isEditorOrAdmin() && isExistingDoc();
+        }
+      }
+    }
+
+    /**
+     * @description Manages global fees (e.g., origination fees) that can be applied to any loan.
+     * @path /fees/{feeId}
+     * @allow (list) An editor can list all available global fees.
+     * @deny (create) Cannot create a global fee with `isGlobal` set to false.
+     * @principle Enforces structural integrity by ensuring all documents in this collection are correctly flagged as global.
+     */
+    match /fees/{feeId} {
+      allow get: if isEditorOrAdmin();
+      allow list: if isEditorOrAdmin();
+      allow create: if isEditorOrAdmin() && request.resource.data.isGlobal == true;
+      allow update: if isEditorOrAdmin() && isExistingDoc() && request.resource.data.isGlobal == resource.data.isGlobal;
+      allow delete: if isEditorOrAdmin() && isExistingDoc();
     }
   }
 }

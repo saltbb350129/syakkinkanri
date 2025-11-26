@@ -1,39 +1,24 @@
 'use client';
 
-import { PropsWithChildren, useEffect, useState } from 'react';
-import { FirebaseApp } from 'firebase/app';
-import { Auth } from 'firebase/auth';
-import { Firestore } from 'firebase/firestore';
+import React, { useMemo, type ReactNode } from 'react';
+import { FirebaseProvider } from '@/firebase/provider';
+import { initializeFirebase } from '@/firebase';
 
-import { initializeFirebase, FirebaseProvider } from '@/firebase';
+interface FirebaseClientProviderProps {
+  children: ReactNode;
+}
 
-let firebaseApp: FirebaseApp | undefined;
-let firestore: Firestore | undefined;
-let auth: Auth | undefined;
-
-export function FirebaseClientProvider({ children }: PropsWithChildren) {
-  const [firebaseReady, setFirebaseReady] = useState(false);
-
-  useEffect(() => {
-    if (firebaseReady) {
-      return;
-    }
-    const { app, db, auth: authInstance } = initializeFirebase();
-    firebaseApp = app;
-    firestore = db;
-    auth = authInstance;
-    setFirebaseReady(true);
-  }, [firebaseReady]);
-
-  if (!firebaseApp || !firestore || !auth) {
-    return null;
-  }
+export function FirebaseClientProvider({ children }: FirebaseClientProviderProps) {
+  const firebaseServices = useMemo(() => {
+    // Initialize Firebase on the client side, once per component mount.
+    return initializeFirebase();
+  }, []); // Empty dependency array ensures this runs only once on mount
 
   return (
     <FirebaseProvider
-      firebaseApp={firebaseApp}
-      firestore={firestore}
-      auth={auth}
+      firebaseApp={firebaseServices.firebaseApp}
+      auth={firebaseServices.auth}
+      firestore={firebaseServices.firestore}
     >
       {children}
     </FirebaseProvider>
