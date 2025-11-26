@@ -21,7 +21,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, useCollection, useFirestore, useFirebaseApp } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useFirebaseApp, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
