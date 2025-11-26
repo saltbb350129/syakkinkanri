@@ -28,16 +28,10 @@ service cloud.firestore {
 
 service firebase.storage {
   match /b/{bucket}/o {
-    /**
-     * Checks if a user is authenticated.
-     */
-    function isSignedIn() {
-      return request.auth != null;
-    }
-    
     // Allow any authenticated user to read/write any file.
+    // The previous `isSignedIn()` function was invalid in this context.
     match /{allPaths=**} {
-      allow read, write: if isSignedIn();
+      allow read, write: if request.auth != null;
     }
   }
 }
