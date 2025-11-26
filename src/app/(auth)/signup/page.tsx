@@ -6,7 +6,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useAuth, useFirestore } from '@/firebase';
-import { createUserWithEmailAndPassword } from 'firebase/auth';
+import { createUserWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { doc, setDoc } from 'firebase/firestore';
@@ -46,15 +46,20 @@ export default function SignupPage() {
         const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
         const roleDocRef = doc(db, roleCollection, user.uid);
         await setDoc(roleDocRef, { role: id });
+        
+        // After successful role creation, redirect to dashboard
+        router.push('/dashboard');
+
       } catch (firestoreError) {
           console.error("Error setting user role in Firestore:", firestoreError);
           setError('ユーザーロールの設定に失敗しました。管理者に連絡してください。');
-          // Optional: delete the created user if role setting fails
-          // await user.delete();
+          // IMPORTANT: Delete the created user if role setting fails to prevent inconsistent state
+          if (user) {
+            await deleteUser(user);
+          }
           return; // Stop execution
       }
 
-      router.push('/dashboard');
     } catch (err: any) {
        if (err.code === 'auth/email-already-in-use') {
         setError('このIDは既に使用されています。');
