@@ -22,7 +22,7 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth, useCollection, useFirestore, useMemoFirebase, useFirebaseApp } from '@/firebase';
-import { collection }_ from 'firebase/firestore';
+import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
