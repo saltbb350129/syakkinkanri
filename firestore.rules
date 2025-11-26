@@ -6,7 +6,7 @@
  * This ruleset enforces a simple access control model: any authenticated user
  * can read and write all data in both Firestore and Firebase Storage. 
  * This is a temporary measure to unblock development due to persistent permission issues. 
- * A more granular Role-Based Access Control (RBAC) model will be reinstated later.
+ * A more granular Role-Based Access Control (RBAC) model can be reinstated later.
  */
 rules_version = '2';
 
