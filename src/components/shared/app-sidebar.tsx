@@ -51,7 +51,7 @@ export function AppSidebar() {
         <SidebarMenu>
           {navItems.map((item) => (
             <SidebarMenuItem key={item.href}>
-              <Link href={item.href} legacyBehavior passHref>
+              <Link href={item.href}>
                 <SidebarMenuButton
                   isActive={pathname.startsWith(item.href)}
                   tooltip={{ children: item.label }}
@@ -72,7 +72,7 @@ export function AppSidebar() {
             </SidebarMenuItem>
           {borrowers.map((borrower) => (
             <SidebarMenuItem key={borrower.id}>
-              <Link href={`/borrowers/${borrower.id}`} legacyBehavior passHref>
+              <Link href={`/borrowers/${borrower.id}`}>
                 <SidebarMenuButton
                   isActive={pathname === `/borrowers/${borrower.id}`}
                   tooltip={{ children: borrower.name }}
