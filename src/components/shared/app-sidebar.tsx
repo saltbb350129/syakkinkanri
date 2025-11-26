@@ -15,7 +15,6 @@ import {
   Landmark,
   AlertTriangle,
   Settings,
-  Wallet,
   User,
   LogOut,
   Users,
@@ -24,11 +23,14 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
-import { useAuth, useCollection, useFirestore, useUser, useMemoFirebase } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useUser, useMemoFirebase, useFirebaseApp } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
+import { useEffect, useState } from 'react';
+import { getStorage, ref, getDownloadURL } from "firebase/storage";
+import { Skeleton } from '../ui/skeleton';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -44,6 +46,32 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
+  const app = useFirebaseApp();
+
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+
+  useEffect(() => {
+    const fetchLogo = async () => {
+      const cachedUrl = localStorage.getItem('app-logo-url');
+      if (cachedUrl) {
+        setLogoUrl(cachedUrl);
+        return;
+      }
+
+      try {
+        const storage = getStorage(app);
+        const logoRef = ref(storage, 'logos/app-logo.png');
+        const downloadUrl = await getDownloadURL(logoRef);
+        setLogoUrl(downloadUrl);
+        localStorage.setItem('app-logo-url', downloadUrl);
+      } catch (error) {
+        console.error("Error fetching logo from Firebase Storage:", error);
+        // Optionally set a fallback icon or handle the error
+      }
+    };
+
+    fetchLogo();
+  }, [app]);
   
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -61,10 +89,11 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
-        <Wallet
-          className="size-8 text-primary group-data-[collapsible=icon]:size-6 transition-all"
-          strokeWidth={1.5}
-        />
+        {logoUrl ? (
+            <img id="logo-icon" src={logoUrl} alt="アプリロゴ" className="size-8 group-data-[collapsible=icon]:size-6 transition-all" />
+        ) : (
+            <Skeleton className="size-8 group-data-[collapsible=icon]:size-6 rounded-md" />
+        )}
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
           借金管理
         </h1>
