@@ -8,14 +8,14 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { getStorage, ref, uploadBytes } from 'firebase/storage';
 import { useState } from 'react';
-import { useAuth } from '@/firebase';
+import { useFirebaseApp } from '@/firebase';
 import { Loader } from 'lucide-react';
 
 export default function SettingsPage() {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const { toast } = useToast();
-  const auth = useAuth();
+  const app = useFirebaseApp();
 
 
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -34,7 +34,7 @@ export default function SettingsPage() {
       return;
     }
 
-    if (!auth) {
+    if (!app) {
         toast({
             variant: 'destructive',
             title: 'エラー',
@@ -45,7 +45,7 @@ export default function SettingsPage() {
 
     setIsUploading(true);
     try {
-      const storage = getStorage(auth.app);
+      const storage = getStorage(app);
       const logoRef = ref(storage, 'logos/app-logo.png');
 
       await uploadBytes(logoRef, selectedFile);

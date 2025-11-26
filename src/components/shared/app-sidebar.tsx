@@ -61,8 +61,6 @@ export function AppSidebar() {
         const cachedUrl = localStorage.getItem('fixedLogoUrl');
         if (cachedUrl) {
           setLogoUrl(cachedUrl);
-          setLoading(false);
-          return;
         }
 
         const storage = getStorage(app);
@@ -72,7 +70,10 @@ export function AppSidebar() {
         localStorage.setItem('fixedLogoUrl', url);
       } catch (error) {
         console.error("ロゴ取得失敗:", error);
-        localStorage.removeItem('fixedLogoUrl');
+        // If fetching fails, we might still have a cached URL
+        if (!localStorage.getItem('fixedLogoUrl')) {
+          setLogoUrl(null); // Clear logo if fetch fails and no cache
+        }
       } finally {
         setLoading(false);
       }
