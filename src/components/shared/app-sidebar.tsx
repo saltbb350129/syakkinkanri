@@ -26,6 +26,11 @@ import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
+import { useState, useEffect } from 'react';
+import { getStorage, ref, getDownloadURL } from 'firebase/storage';
+import { Skeleton } from '../ui/skeleton';
+import Image from 'next/image';
+
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -39,6 +44,39 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // This effect should only run on the client side
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    const cachedUrl = localStorage.getItem('fixedLogoUrl');
+    if (cachedUrl) {
+      setLogoUrl(cachedUrl);
+      setLoading(false);
+      return;
+    }
+
+    // Since useAuth and useFirestore ensure Firebase is initialized, we can get the app instance here.
+    const app = auth.app;
+    const storage = getStorage(app);
+    const logoRef = ref(storage, 'logos/app-logo.png');
+
+    getDownloadURL(logoRef)
+      .then((url) => {
+        setLogoUrl(url);
+        localStorage.setItem('fixedLogoUrl', url);
+      })
+      .catch((error) => {
+        console.error("ロゴ取得失敗:", error);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [auth]); // Depend on auth to ensure Firebase app is available.
 
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -51,9 +89,23 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
-        {/* Static Logo Placeholder */}
-        <div className="flex items-center justify-center bg-purple-200 rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
-           <span className="text-lg font-bold text-purple-800 group-data-[collapsible=icon]:text-sm">K</span>
+        <div className="flex items-center justify-center rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
+          {loading ? (
+            <Skeleton className="h-8 w-8 rounded-full" />
+          ) : logoUrl ? (
+            <Image
+              id="logo-icon"
+              src={logoUrl}
+              alt="アプリロゴ"
+              width={32}
+              height={32}
+              className="rounded-md object-cover"
+            />
+          ) : (
+            <div className="flex items-center justify-center bg-purple-200 rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
+              <span className="text-lg font-bold text-purple-800 group-data-[collapsible=icon]:text-sm">K</span>
+            </div>
+          )}
         </div>
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
           借金管理
