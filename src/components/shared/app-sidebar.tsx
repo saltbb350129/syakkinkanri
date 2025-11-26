@@ -53,29 +53,31 @@ export function AppSidebar() {
       return;
     }
 
+    const fetchLogo = async () => {
+        try {
+            // Since useAuth and useFirestore ensure Firebase is initialized, we can get the app instance here.
+            const app = auth.app;
+            const storage = getStorage(app);
+            const logoRef = ref(storage, 'logos/app-logo.png');
+            const url = await getDownloadURL(logoRef);
+            setLogoUrl(url);
+            localStorage.setItem('fixedLogoUrl', url);
+        } catch (error) {
+            console.error("ロゴ取得失敗:", error);
+            // If fetching fails, we might want to clear any stale URL from localStorage
+            localStorage.removeItem('fixedLogoUrl');
+        } finally {
+            setLoading(false);
+        }
+    };
+    
     const cachedUrl = localStorage.getItem('fixedLogoUrl');
     if (cachedUrl) {
       setLogoUrl(cachedUrl);
       setLoading(false);
-      return;
+    } else {
+      fetchLogo();
     }
-
-    // Since useAuth and useFirestore ensure Firebase is initialized, we can get the app instance here.
-    const app = auth.app;
-    const storage = getStorage(app);
-    const logoRef = ref(storage, 'logos/app-logo.png');
-
-    getDownloadURL(logoRef)
-      .then((url) => {
-        setLogoUrl(url);
-        localStorage.setItem('fixedLogoUrl', url);
-      })
-      .catch((error) => {
-        console.error("ロゴ取得失敗:", error);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
   }, [auth]); // Depend on auth to ensure Firebase app is available.
 
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
@@ -103,7 +105,7 @@ export function AppSidebar() {
             />
           ) : (
             <div className="flex items-center justify-center bg-purple-200 rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
-              <span className="text-lg font-bold text-purple-800 group-data-[collapsible=icon]:text-sm">K</span>
+              <span className="text-lg font-bold text-purple-800 group-data-[collapsible=icon]:text-sm">W</span>
             </div>
           )}
         </div>
