@@ -49,31 +49,40 @@ export function AppSidebar() {
   const app = useFirebaseApp();
 
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [logoLoading, setLogoLoading] = useState(true);
 
   useEffect(() => {
+    // This code runs only on the client side
     const fetchLogo = async () => {
+      setLogoLoading(true);
       const cachedUrl = localStorage.getItem('app-logo-url');
       if (cachedUrl) {
         setLogoUrl(cachedUrl);
+        setLogoLoading(false);
         return;
       }
 
-      try {
-        if (app) {
+      if (app) {
+        try {
           const storage = getStorage(app);
           const logoRef = ref(storage, 'logos/app-logo.png');
           const downloadUrl = await getDownloadURL(logoRef);
           setLogoUrl(downloadUrl);
           localStorage.setItem('app-logo-url', downloadUrl);
+        } catch (error) {
+          console.error("Error fetching logo from Firebase Storage:", error);
+          // Optionally set a fallback icon or handle the error
+        } finally {
+          setLogoLoading(false);
         }
-      } catch (error) {
-        console.error("Error fetching logo from Firebase Storage:", error);
-        // Optionally set a fallback icon or handle the error
+      } else {
+        // App is not ready yet, loading will continue
+        setLogoLoading(true);
       }
     };
 
     fetchLogo();
-  }, [app]);
+  }, [app]); // Rerun effect if the app instance changes
   
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -91,10 +100,12 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
-        {logoUrl ? (
+        {logoLoading ? (
+            <Skeleton className="size-8 group-data-[collapsible=icon]:size-6 rounded-md" />
+        ) : logoUrl ? (
             <img id="logo-icon" src={logoUrl} alt="アプリロゴ" className="size-8 group-data-[collapsible=icon]:size-6 transition-all" />
         ) : (
-            <Skeleton className="size-8 group-data-[collapsible=icon]:size-6 rounded-md" />
+            <Skeleton className="size-8 group-data-[collapsible=icon]:size-6 rounded-md" /> /* Fallback skeleton if URL is null */
         )}
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
           借金管理
