@@ -8,7 +8,7 @@ export type Borrower = {
   outstandingBalance: number;
 };
 
-export type Loan = {
+export type Debt = {
   id: string;
   borrowerId: string;
   borrowerName: string;

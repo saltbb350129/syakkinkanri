@@ -16,7 +16,7 @@ export default function SettingsPage() {
           <CardHeader>
             <CardTitle>手数料管理</CardTitle>
             <CardDescription>
-              ローンに対する全体的または個別の手数料を設定します。これらの設定は新しいローンに適用されます。
+              借金に対する全体的または個別の手数料を設定します。これらの設定は新しい借金に適用されます。
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">

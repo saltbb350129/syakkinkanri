@@ -3,21 +3,21 @@ import { Button } from '@/components/ui/button';
 import { PlusCircle, MoreHorizontal } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { loans } from '@/lib/data';
+import { debts } from '@/lib/data';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
-export default function LoansPage() {
+export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   return (
     <>
       <PageHeader
-        title="ローン一覧"
-        description="各借り手の個々のローンを追跡します。"
+        title="借金一覧"
+        description="各借り手の個々の借金を追跡します。"
       >
         <Button className="btn-gradient">
           <PlusCircle className="mr-2 h-4 w-4" />
-          ローンを追加
+          借金を追加
         </Button>
       </PageHeader>
       <Card>
@@ -34,19 +34,19 @@ export default function LoansPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {loans.map((loan) => (
-                <TableRow key={loan.id}>
-                  <TableCell className="font-medium">{loan.borrowerName}</TableCell>
+              {debts.map((debt) => (
+                <TableRow key={debt.id}>
+                  <TableCell className="font-medium">{debt.borrowerName}</TableCell>
                   <TableCell>
                     <Badge 
-                      variant={loan.status === '延滞' ? 'destructive' : loan.status === '完済' ? 'default' : 'secondary'}
+                      variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}
                     >
-                      {loan.status}
+                      {debt.status}
                     </Badge>
                   </TableCell>
-                  <TableCell>{currencyFormatter.format(loan.amount)}</TableCell>
-                  <TableCell>{currencyFormatter.format(loan.outstandingBalance)}</TableCell>
-                  <TableCell>{loan.dueDate}</TableCell>
+                  <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
+                  <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
+                  <TableCell>{debt.dueDate}</TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>

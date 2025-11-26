@@ -27,7 +27,7 @@ import { borrowers } from '@/lib/data';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
-  { href: '/loans', icon: Landmark, label: 'ローン一覧' },
+  { href: '/debts', icon: Landmark, label: '借金一覧' },
   { href: '/delinquency-alerts', icon: AlertTriangle, label: '延滞アラート' },
   { href: '/settings', icon: Settings, label: '設定' },
 ];
@@ -44,7 +44,7 @@ export function AppSidebar() {
           strokeWidth={1.5}
         />
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
-          貸管理
+          借金管理
         </h1>
       </SidebarHeader>
       <SidebarContent>

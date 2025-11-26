@@ -4,8 +4,8 @@ import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
 
 export const metadata: Metadata = {
-  title: '貸管理',
-  description: '個人のローン管理アプリケーションです。',
+  title: '借金管理',
+  description: '個人の借金管理アプリケーションです。',
 };
 
 export default function RootLayout({

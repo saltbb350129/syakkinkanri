@@ -59,7 +59,7 @@ export default function BorrowersPage() {
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuItem>借り手を編集</DropdownMenuItem>
-                        <DropdownMenuItem>ローンを見る</DropdownMenuItem>
+                        <DropdownMenuItem>借金を見る</DropdownMenuItem>
                         <DropdownMenuItem className="text-destructive">削除</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>

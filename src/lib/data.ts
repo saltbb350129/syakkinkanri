@@ -1,4 +1,4 @@
-import type { Borrower, Loan, DelinquencyAlert } from './types';
+import type { Borrower, Debt, DelinquencyAlert } from './types';
 
 export const borrowers: Borrower[] = [
   {
@@ -39,9 +39,9 @@ export const borrowers: Borrower[] = [
   },
 ];
 
-export const loans: Loan[] = [
+export const debts: Debt[] = [
   {
-    id: 'LOAN-001',
+    id: 'DEBT-001',
     borrowerId: 'BOR-001',
     borrowerName: '佐藤 恵',
     amount: 2500000,
@@ -52,7 +52,7 @@ export const loans: Loan[] = [
     dueDate: '2024-07-15',
   },
   {
-    id: 'LOAN-002',
+    id: 'DEBT-002',
     borrowerId: 'BOR-002',
     borrowerName: '鈴木 浩',
     amount: 1500000,
@@ -63,7 +63,7 @@ export const loans: Loan[] = [
     dueDate: '2024-06-20',
   },
   {
-    id: 'LOAN-003',
+    id: 'DEBT-003',
     borrowerId: 'BOR-003',
     borrowerName: '高橋 直子',
     amount: 5000000,
@@ -74,7 +74,7 @@ export const loans: Loan[] = [
     dueDate: '2024-08-10',
   },
   {
-    id: 'LOAN-004',
+    id: 'DEBT-004',
     borrowerId: 'BOR-004',
     borrowerName: '田中 健太',
     amount: 10000000,
@@ -85,7 +85,7 @@ export const loans: Loan[] = [
     dueDate: '2024-07-01',
   },
   {
-    id: 'LOAN-005',
+    id: 'DEBT-005',
     borrowerId: 'BOR-001',
     borrowerName: '佐藤 恵',
     amount: 500000,
@@ -99,14 +99,14 @@ export const loans: Loan[] = [
 
 export const delinquencyAlerts: DelinquencyAlert[] = [
   {
-    loanId: 'LOAN-002',
+    loanId: 'DEBT-002',
     borrowerName: '鈴木 浩',
     amountOverdue: 25075,
     dueDate: '2024-06-20',
     contactInfo: '080-2345-6789',
   },
   {
-    loanId: 'LOAN-005',
+    loanId: 'DEBT-005',
     borrowerName: '佐藤 恵',
     amountOverdue: 45000,
     dueDate: '2024-06-01',
