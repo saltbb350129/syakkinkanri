@@ -15,7 +15,7 @@ export type Loan = {
   amount: number;
   interestRate: number;
   issueDate: string;
-  status: 'Active' | 'Paid Off' | 'Delinquent';
+  status: 'アクティブ' | '完済' | '延滞';
   outstandingBalance: number;
   dueDate: string;
 };
@@ -25,7 +25,7 @@ export type Repayment = {
   loanId: string;
   amount: number;
   date: string;
-  method: 'Bank Transfer' | 'Cash' | 'Other';
+  method: '銀行振込' | '現金' | 'その他';
 };
 
 export type DelinquencyAlert = {

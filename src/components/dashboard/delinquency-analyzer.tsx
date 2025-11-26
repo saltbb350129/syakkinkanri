@@ -20,7 +20,7 @@ export function DelinquencyAnalyzer() {
       if (result.success) {
         setSummary(result.summary);
       } else {
-        setError(result.error ?? 'An unknown error occurred.');
+        setError(result.error ?? '不明なエラーが発生しました。');
       }
     });
   };
@@ -30,10 +30,10 @@ export function DelinquencyAnalyzer() {
       <CardHeader>
         <div className="flex items-center gap-2">
           <Sparkles className="h-6 w-6 text-primary" />
-          <CardTitle>AI Delinquency Summary</CardTitle>
+          <CardTitle>AIによる延滞概要</CardTitle>
         </div>
         <CardDescription>
-          Use generative AI to get a concise summary of critical overdue loans.
+          生成AIを使用して、重要な延滞ローンの簡潔な概要を取得します。
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -65,13 +65,13 @@ export function DelinquencyAnalyzer() {
                 setError(null);
               }}
             >
-              Start Over
+              やり直す
             </Button>
           </div>
         ) : (
           <div className="flex flex-col items-start gap-4">
             <p className="text-sm text-muted-foreground">
-              Analyze {delinquencyAlerts.length} current delinquency alerts to identify risks.
+              {delinquencyAlerts.length}件の現在の延滞アラートを分析してリスクを特定します。
             </p>
             <Button onClick={handleAnalysis} disabled={isPending} className="btn-gradient">
               {isPending ? (
@@ -79,7 +79,7 @@ export function DelinquencyAnalyzer() {
               ) : (
                 <Sparkles className="mr-2 h-4 w-4" />
               )}
-              Analyze Delinquencies
+              延滞を分析
             </Button>
           </div>
         )}

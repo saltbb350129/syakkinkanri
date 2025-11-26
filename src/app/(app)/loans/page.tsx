@@ -8,15 +8,16 @@ import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 
 export default function LoansPage() {
+  const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   return (
     <>
       <PageHeader
-        title="Loans"
-        description="Track all individual loans for each borrower."
+        title="ローン一覧"
+        description="各借り手の個々のローンを追跡します。"
       >
         <Button className="btn-gradient">
           <PlusCircle className="mr-2 h-4 w-4" />
-          Add Loan
+          ローンを追加
         </Button>
       </PageHeader>
       <Card>
@@ -24,12 +25,12 @@ export default function LoansPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Borrower</TableHead>
-                <TableHead>Status</TableHead>
-                <TableHead>Amount</TableHead>
-                <TableHead>Outstanding</TableHead>
-                <TableHead>Due Date</TableHead>
-                <TableHead><span className="sr-only">Actions</span></TableHead>
+                <TableHead>借り手</TableHead>
+                <TableHead>ステータス</TableHead>
+                <TableHead>金額</TableHead>
+                <TableHead>未回収残高</TableHead>
+                <TableHead>期日</TableHead>
+                <TableHead><span className="sr-only">アクション</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -38,25 +39,25 @@ export default function LoansPage() {
                   <TableCell className="font-medium">{loan.borrowerName}</TableCell>
                   <TableCell>
                     <Badge 
-                      variant={loan.status === 'Delinquent' ? 'destructive' : loan.status === 'Paid Off' ? 'default' : 'secondary'}
+                      variant={loan.status === '延滞' ? 'destructive' : loan.status === '完済' ? 'default' : 'secondary'}
                     >
                       {loan.status}
                     </Badge>
                   </TableCell>
-                  <TableCell>{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(loan.amount)}</TableCell>
-                  <TableCell>{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(loan.outstandingBalance)}</TableCell>
+                  <TableCell>{currencyFormatter.format(loan.amount)}</TableCell>
+                  <TableCell>{currencyFormatter.format(loan.outstandingBalance)}</TableCell>
                   <TableCell>{loan.dueDate}</TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="h-8 w-8 p-0">
-                          <span className="sr-only">Open menu</span>
+                          <span className="sr-only">メニューを開く</span>
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>View Details</DropdownMenuItem>
-                        <DropdownMenuItem>Record Repayment</DropdownMenuItem>
+                        <DropdownMenuItem>詳細を見る</DropdownMenuItem>
+                        <DropdownMenuItem>返済を記録</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

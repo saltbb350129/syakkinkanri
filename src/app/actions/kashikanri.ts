@@ -7,7 +7,7 @@ export async function analyzeDelinquencies(alerts: DelinquencySummaryInput) {
     const result = await generateDelinquencySummary(alerts);
     return { success: true, summary: result.summary };
   } catch (error) {
-    console.error('Error analyzing delinquencies:', error);
-    return { success: false, error: 'Failed to generate summary.' };
+    console.error('延滞の分析中にエラーが発生しました:', error);
+    return { success: false, error: '概要を生成できませんでした。' };
   }
 }

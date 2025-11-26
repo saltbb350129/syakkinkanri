@@ -1,10 +1,10 @@
 'use server';
 /**
- * @fileOverview Summarizes loan delinquency alerts to provide a concise overview of critical overdue loans.
+ * @fileOverview ローンの延滞アラートを要約し、重要な延滞ローンの簡潔な概要を提供します。
  *
- * - generateDelinquencySummary - A function that generates a summary of loan delinquency alerts.
- * - DelinquencySummaryInput - The input type for the generateDelinquencySummary function.
- * - DelinquencySummaryOutput - The return type for the generateDelinquencySummary function.
+ * - generateDelinquencySummary - ローンの延滞アラートの要約を生成する関数。
+ * - DelinquencySummaryInput - generateDelinquencySummary 関数の入力タイプ。
+ * - DelinquencySummaryOutput - generateDelinquencySummary 関数の戻り値のタイプ。
  */
 
 import {ai} from '@/ai/genkit';
@@ -13,15 +13,15 @@ import {z} from 'genkit';
 const DelinquencySummaryInputSchema = z.object({
   alerts: z.array(
     z.object({
-      borrowerName: z.string().describe('The name of the borrower.'),
-      loanId: z.string().describe('The ID of the loan.'),
+      borrowerName: z.string().describe('借り手の名前。'),
+      loanId: z.string().describe('ローンID。'),
       amountOverdue: z
         .number()
-        .describe('The amount of money that is overdue.'),
-      dueDate: z.string().describe('The due date of the missed payment.'),
-      contactInfo: z.string().describe('Borrower contact information.'),
+        .describe('延滞金額。'),
+      dueDate: z.string().describe('支払い期日。'),
+      contactInfo: z.string().describe('借り手の連絡先情報。'),
     })
-  ).describe('An array of loan delinquency alerts.'),
+  ).describe('ローンの延滞アラートの配列。'),
 });
 export type DelinquencySummaryInput = z.infer<typeof DelinquencySummaryInputSchema>;
 
@@ -29,7 +29,7 @@ const DelinquencySummaryOutputSchema = z.object({
   summary: z
     .string()
     .describe(
-      'A concise summary of the most critical overdue loans, including the borrower names, loan IDs, amounts overdue, and potential impact.'
+      '最も重要な延滞ローンの簡潔な要約。借り手の名前、ローンID、延滞額、潜在的な影響を含む。'
     ),
 });
 export type DelinquencySummaryOutput = z.infer<typeof DelinquencySummaryOutputSchema>;
@@ -44,11 +44,11 @@ const prompt = ai.definePrompt({
   name: 'delinquencySummaryPrompt',
   input: {schema: DelinquencySummaryInputSchema},
   output: {schema: DelinquencySummaryOutputSchema},
-  prompt: `You are a loan monitoring system that will take in loan delinquency alerts, and output a short summary.
+  prompt: `あなたはローン監視システムであり、ローンの延滞アラートを受け取り、短い要約を出力します。
 
-  The summary should include the borrower name, loan IDs and amounts that are overdue.
+  要約には、借り手の名前、ローンID、延滞額を含める必要があります。
 
-  Delinquency Alerts: {{alerts}}
+  延滞アラート: {{alerts}}
   `,
 });
 

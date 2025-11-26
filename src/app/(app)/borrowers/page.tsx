@@ -8,15 +8,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { MoreHorizontal } from 'lucide-react';
 
 export default function BorrowersPage() {
+  const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
+
   return (
     <>
       <PageHeader
-        title="Borrowers"
-        description="Manage your borrowers and their information."
+        title="借り手一覧"
+        description="借り手とその情報を管理します。"
       >
         <Button className="btn-gradient">
           <PlusCircle className="mr-2 h-4 w-4" />
-          Add Borrower
+          借り手を追加
         </Button>
       </PageHeader>
       <Card>
@@ -24,11 +26,11 @@ export default function BorrowersPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Total Lent</TableHead>
-                <TableHead className="text-right">Outstanding Balance</TableHead>
-                <TableHead><span className="sr-only">Actions</span></TableHead>
+                <TableHead>名前</TableHead>
+                <TableHead>連絡先</TableHead>
+                <TableHead>貸付総額</TableHead>
+                <TableHead className="text-right">未回収残高</TableHead>
+                <TableHead><span className="sr-only">アクション</span></TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -42,23 +44,23 @@ export default function BorrowersPage() {
                     </div>
                   </TableCell>
                   <TableCell>
-                    {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(borrower.totalLoanAmount)}
+                    {currencyFormatter.format(borrower.totalLoanAmount)}
                   </TableCell>
                   <TableCell className="text-right">
-                    {new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(borrower.outstandingBalance)}
+                    {currencyFormatter.format(borrower.outstandingBalance)}
                   </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
                         <Button variant="ghost" className="h-8 w-8 p-0">
-                          <span className="sr-only">Open menu</span>
+                          <span className="sr-only">メニューを開く</span>
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem>Edit Borrower</DropdownMenuItem>
-                        <DropdownMenuItem>View Loans</DropdownMenuItem>
-                        <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
+                        <DropdownMenuItem>借り手を編集</DropdownMenuItem>
+                        <DropdownMenuItem>ローンを見る</DropdownMenuItem>
+                        <DropdownMenuItem className="text-destructive">削除</DropdownMenuItem>
                       </DropdownMenuContent>
                     </DropdownMenu>
                   </TableCell>

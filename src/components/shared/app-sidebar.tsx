@@ -8,6 +8,7 @@ import {
   SidebarMenuItem,
   SidebarMenuButton,
   SidebarFooter,
+  SidebarSeparator,
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
@@ -16,18 +17,19 @@ import {
   AlertTriangle,
   Settings,
   Wallet,
+  User,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
+import { borrowers } from '@/lib/data';
 
 const navItems = [
-  { href: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
-  { href: '/borrowers', icon: Users, label: 'Borrowers' },
-  { href: '/loans', icon: Landmark, label: 'Loans' },
-  { href: '/delinquency-alerts', icon: AlertTriangle, label: 'Delinquency' },
-  { href: '/settings', icon: Settings, label: 'Settings' },
+  { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
+  { href: '/loans', icon: Landmark, label: 'ローン一覧' },
+  { href: '/delinquency-alerts', icon: AlertTriangle, label: '延滞アラート' },
+  { href: '/settings', icon: Settings, label: '設定' },
 ];
 
 export function AppSidebar() {
@@ -42,7 +44,7 @@ export function AppSidebar() {
           strokeWidth={1.5}
         />
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
-          KashiKanri
+          貸管理
         </h1>
       </SidebarHeader>
       <SidebarContent>
@@ -61,6 +63,27 @@ export function AppSidebar() {
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
+        <SidebarSeparator />
+        <SidebarMenu>
+            <SidebarMenuItem>
+                 <span className="p-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+                    借り手
+                </span>
+            </SidebarMenuItem>
+          {borrowers.map((borrower) => (
+            <SidebarMenuItem key={borrower.id}>
+              <Link href={`/borrowers/${borrower.id}`} legacyBehavior passHref>
+                <SidebarMenuButton
+                  isActive={pathname === `/borrowers/${borrower.id}`}
+                  tooltip={{ children: borrower.name }}
+                >
+                  <User />
+                  <span>{borrower.name}</span>
+                </SidebarMenuButton>
+              </Link>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className="items-center">
         <div className="flex items-center gap-2 w-full p-2">
@@ -69,7 +92,7 @@ export function AppSidebar() {
               <AvatarFallback>KK</AvatarFallback>
             </Avatar>
             <div className="flex flex-col group-data-[collapsible=icon]:hidden">
-                <span className="text-sm font-semibold">User</span>
+                <span className="text-sm font-semibold">ユーザー</span>
                 <span className="text-xs text-muted-foreground">user@email.com</span>
             </div>
         </div>

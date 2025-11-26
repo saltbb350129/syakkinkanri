@@ -10,40 +10,42 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 export default function DashboardPage() {
   const totalLent = loans.reduce((acc, loan) => acc + loan.amount, 0);
   const outstandingBalance = loans.reduce((acc, loan) => acc + loan.outstandingBalance, 0);
-  const activeLoans = loans.filter(loan => loan.status === 'Active' || loan.status === 'Delinquent').length;
-  const delinquentLoans = loans.filter(loan => loan.status === 'Delinquent').length;
+  const activeLoans = loans.filter(loan => loan.status === 'アクティブ' || loan.status === '延滞').length;
+  const delinquentLoans = loans.filter(loan => loan.status === '延滞').length;
   const recentLoans = [...loans].sort((a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()).slice(0, 5);
+  const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
+
 
   return (
     <>
       <PageHeader
-        title="Dashboard"
-        description="Welcome back! Here's a summary of your loan portfolio."
+        title="ダッシュボード"
+        description="おかえりなさい！あなたのローンポートフォリオの概要です。"
       />
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
-          title="Total Amount Lent"
-          value={new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(totalLent)}
+          title="貸付総額"
+          value={currencyFormatter.format(totalLent)}
           icon={DollarSign}
-          description="Total principal amount across all loans."
+          description="全ローンの元本総額です。"
         />
         <StatCard
-          title="Total Outstanding"
-          value={new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(outstandingBalance)}
+          title="未回収残高総額"
+          value={currencyFormatter.format(outstandingBalance)}
           icon={Landmark}
-          description="Total outstanding balance to be collected."
+          description="回収予定の未回収残高総額です。"
         />
         <StatCard
-          title="Active Loans"
+          title="アクティブなローン"
           value={`+${activeLoans}`}
           icon={Users}
-          description={`${borrowers.length} unique borrowers.`}
+          description={`${borrowers.length}人のユニークな借り手がいます。`}
         />
         <StatCard
-          title="Delinquent Loans"
+          title="延滞ローン"
           value={`+${delinquentLoans}`}
           icon={AlertCircle}
-          description="Loans with overdue payments."
+          description="支払い遅延のあるローンです。"
         />
       </div>
 
@@ -52,25 +54,25 @@ export default function DashboardPage() {
 
         <Card className="lg:col-span-3">
           <CardHeader>
-            <CardTitle>Recent Loans</CardTitle>
+            <CardTitle>最近のローン</CardTitle>
           </CardHeader>
           <CardContent>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Borrower</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Issue Date</TableHead>
+                  <TableHead>借り手</TableHead>
+                  <TableHead className="text-right">金額</TableHead>
+                  <TableHead>ステータス</TableHead>
+                  <TableHead>実行日</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {recentLoans.map((loan) => (
                   <TableRow key={loan.id}>
                     <TableCell className="font-medium">{loan.borrowerName}</TableCell>
-                    <TableCell className="text-right">{new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(loan.amount)}</TableCell>
+                    <TableCell className="text-right">{currencyFormatter.format(loan.amount)}</TableCell>
                     <TableCell>
-                      <Badge variant={loan.status === 'Delinquent' ? 'destructive' : 'secondary'}>{loan.status}</Badge>
+                      <Badge variant={loan.status === '延滞' ? 'destructive' : 'secondary'}>{loan.status}</Badge>
                     </TableCell>
                     <TableCell>{loan.issueDate}</TableCell>
                   </TableRow>

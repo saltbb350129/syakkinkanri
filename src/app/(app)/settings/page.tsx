@@ -8,26 +8,26 @@ export default function SettingsPage() {
   return (
     <>
       <PageHeader
-        title="Settings"
-        description="Configure application-wide settings and preferences."
+        title="設定"
+        description="アプリケーション全体の設定と個人設定を行います。"
       />
       <div className="max-w-2xl mx-auto">
         <Card>
           <CardHeader>
-            <CardTitle>Fee Management</CardTitle>
+            <CardTitle>手数料管理</CardTitle>
             <CardDescription>
-              Set up global or individual fees for loans. These settings will apply to new loans.
+              ローンに対する全体的または個別の手数料を設定します。これらの設定は新しいローンに適用されます。
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid w-full max-w-sm items-center gap-2">
-              <Label htmlFor="late-fee">Global Late Fee (%)</Label>
-              <Input id="late-fee" type="number" placeholder="e.g., 5" defaultValue="5" />
-              <p className="text-sm text-muted-foreground">A percentage of the overdue amount to be charged as a late fee.</p>
+              <Label htmlFor="late-fee">全体的な延滞手数料 (%)</Label>
+              <Input id="late-fee" type="number" placeholder="例: 5" defaultValue="5" />
+              <p className="text-sm text-muted-foreground">延滞額のパーセンテージを延滞手数料として請求します。</p>
             </div>
           </CardContent>
           <CardFooter>
-            <Button className="btn-gradient">Save Changes</Button>
+            <Button className="btn-gradient">変更を保存</Button>
           </CardFooter>
         </Card>
       </div>
