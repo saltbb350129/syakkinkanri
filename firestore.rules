@@ -4,18 +4,14 @@
  *
  * ## Core Philosophy
  * This ruleset enforces a simple access control model: any authenticated user
- * can read and write all data. This is a temporary measure to unblock development
- * due to persistent permission issues. A more granular Role-Based Access Control (RBAC)
- * model will be reinstated later.
+ * can read and write all data in both Firestore and Firebase Storage. 
+ * This is a temporary measure to unblock development due to persistent permission issues. 
+ * A more granular Role-Based Access Control (RBAC) model will be reinstated later.
  */
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // -------------------------------------------------------------------------
-    // Helper Functions
-    // -------------------------------------------------------------------------
-
     /**
      * Checks if a user is authenticated.
      */
@@ -23,10 +19,24 @@ service cloud.firestore {
       return request.auth != null;
     }
 
-    // -------------------------------------------------------------------------
-    // Rule: Allow any authenticated user to read/write any document.
-    // -------------------------------------------------------------------------
+    // Allow any authenticated user to read/write any document.
     match /{document=**} {
+      allow read, write: if isSignedIn();
+    }
+  }
+}
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    /**
+     * Checks if a user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    
+    // Allow any authenticated user to read/write any file.
+    match /{allPaths=**} {
       allow read, write: if isSignedIn();
     }
   }
