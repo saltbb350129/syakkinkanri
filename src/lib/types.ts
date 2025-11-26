@@ -2,8 +2,8 @@ export type Borrower = {
   id: string;
   name: string;
   loanReason: string;
-  totalLoanAmount: number;
-  outstandingBalance: number;
+  totalLoanAmount?: number;
+  outstandingBalance?: number;
 };
 
 export type Debt = {
@@ -32,4 +32,5 @@ export type DelinquencyAlert = {
   loanId: string;
   amountOverdue: number;
   dueDate: string;
+  contactInfo: string;
 };

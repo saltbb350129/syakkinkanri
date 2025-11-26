@@ -1,14 +1,22 @@
+'use client';
+
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, MoreHorizontal } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { debts } from '@/lib/data';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import type { Debt } from '@/lib/types';
+import { collection } from 'firebase/firestore';
 
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
+  const db = useFirestore();
+  const debtsCollection = useMemoFirebase(() => collection(db, 'debts'), [db]);
+  const { data: debts } = useCollection<Debt>(debtsCollection);
+
   return (
     <>
       <PageHeader
@@ -34,7 +42,7 @@ export default function DebtsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {debts.map((debt) => (
+              {debts?.map((debt) => (
                 <TableRow key={debt.id}>
                   <TableCell className="font-medium">{debt.borrowerName}</TableCell>
                   <TableCell>

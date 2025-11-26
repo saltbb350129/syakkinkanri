@@ -4,11 +4,14 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { notFound, useParams } from 'next/navigation';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { doc, collection, query, where } from 'firebase/firestore';
-import { useFirestore, useDoc, useCollection } from '@/firebase';
+import { useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
 import { Borrower, Debt } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Button } from '@/components/ui/button';
+import { Pencil } from 'lucide-react';
+import { BorrowerForm } from '@/components/borrowers/borrower-form';
 
 export default function BorrowerDetailPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -16,11 +19,13 @@ export default function BorrowerDetailPage() {
   const id = params.id as string;
   const db = useFirestore();
 
-  const borrowerRef = useMemo(() => doc(db, 'borrowers', id), [db, id]);
-  const { data: borrower, loading: borrowerLoading } = useDoc<Borrower>(borrowerRef);
+  const borrowerRef = useMemoFirebase(() => doc(db, 'borrowers', id), [db, id]);
+  const { data: borrower, isLoading: borrowerLoading } = useDoc<Borrower>(borrowerRef);
 
-  const debtsQuery = useMemo(() => query(collection(db, 'debts'), where('borrowerId', '==', id)), [db, id]);
-  const { data: borrowerDebts, loading: debtsLoading } = useCollection<Debt>(debtsQuery);
+  const debtsQuery = useMemoFirebase(() => query(collection(db, 'debts'), where('borrowerId', '==', id)), [db, id]);
+  const { data: borrowerDebts, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
+  
+  const [isFormOpen, setIsFormOpen] = useState(false);
 
   if (!borrower && !borrowerLoading) {
     notFound();
@@ -34,7 +39,7 @@ export default function BorrowerDetailPage() {
         <>
             <PageHeader
                 title={<Skeleton className="h-8 w-48" />}
-                description={<Skeleton className="h-4 w-24" />}
+                description={<div className="h-4 w-24 mt-1"><Skeleton className="h-full w-full" /></div>}
             />
             <div className="grid gap-6">
                 <div className="grid gap-4 md:grid-cols-2">
@@ -98,7 +103,12 @@ export default function BorrowerDetailPage() {
       <PageHeader
         title={borrower?.name || ''}
         description={`ID: ${borrower?.id}`}
-      />
+      >
+        <Button variant="outline" onClick={() => setIsFormOpen(true)}>
+          <Pencil className="mr-2 h-4 w-4" />
+          編集
+        </Button>
+      </PageHeader>
       <div className="grid gap-6">
         <div className="grid gap-4 md:grid-cols-2">
             <Card>
@@ -157,6 +167,14 @@ export default function BorrowerDetailPage() {
           </CardContent>
         </Card>
       </div>
+
+      {borrower && (
+        <BorrowerForm
+          isOpen={isFormOpen}
+          setIsOpen={setIsFormOpen}
+          borrower={borrower}
+        />
+      )}
     </>
   );
 }

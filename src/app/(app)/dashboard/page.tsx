@@ -1,20 +1,40 @@
+'use client';
+
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
-import { debts, borrowers } from '@/lib/data';
+import { delinquencyAlerts } from '@/lib/data';
 import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
+import type { Borrower, Debt } from '@/lib/types';
+import { useMemo } from 'react';
 
 export default function DashboardPage() {
-  const totalLent = debts.reduce((acc, debt) => acc + debt.amount, 0);
-  const outstandingBalance = debts.reduce((acc, debt) => acc + debt.outstandingBalance, 0);
-  const activeDebts = debts.filter(debt => debt.status === 'アクティブ' || debt.status === '延滞').length;
-  const delinquentDebts = debts.filter(debt => debt.status === '延滞').length;
-  const recentDebts = [...debts].sort((a, b) => new Date(b.issueDate).getTime() - new Date(a.issueDate).getTime()).slice(0, 5);
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
+  const db = useFirestore();
 
+  const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
+  const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
+  
+  const debtsCollection = useMemoFirebase(() => collection(db, 'debts'), [db]);
+  const { data: debts } = useCollection<Debt>(debtsCollection);
+
+  const recentDebtsQuery = useMemoFirebase(() => query(debtsCollection, orderBy('issueDate', 'desc'), limit(5)), [debtsCollection]);
+  const { data: recentDebts } = useCollection<Debt>(recentDebtsQuery);
+
+  const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount } = useMemo(() => {
+    if (!debts) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0 };
+    return {
+      totalLent: debts.reduce((acc, debt) => acc + debt.amount, 0),
+      outstandingBalance: debts.reduce((acc, debt) => acc + debt.outstandingBalance, 0),
+      activeDebts: debts.filter(debt => debt.status === 'アクティブ' || debt.status === '延滞').length,
+      delinquentDebtsCount: debts.filter(debt => debt.status === '延滞').length,
+    }
+  }, [debts]);
 
   return (
     <>
@@ -39,11 +59,11 @@ export default function DashboardPage() {
           title="アクティブな借金"
           value={`+${activeDebts}`}
           icon={Users}
-          description={`${borrowers.length}人のユニークな借り手がいます。`}
+          description={`${borrowers?.length || 0}人のユニークな借り手がいます。`}
         />
         <StatCard
           title="延滞した借金"
-          value={`+${delinquentDebts}`}
+          value={`+${delinquentDebtsCount}`}
           icon={AlertCircle}
           description="支払い遅延のある借金です。"
         />
@@ -67,7 +87,7 @@ export default function DashboardPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {recentDebts.map((debt) => (
+                {recentDebts?.map((debt) => (
                   <TableRow key={debt.id}>
                     <TableCell className="font-medium">{debt.borrowerName}</TableCell>
                     <TableCell className="text-right">{currencyFormatter.format(debt.amount)}</TableCell>
