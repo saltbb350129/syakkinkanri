@@ -43,44 +43,7 @@ export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
   const db = useFirestore();
-  const app = useFirebaseApp();
   const router = useRouter();
-  const [logoUrl, setLogoUrl] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    // This effect should only run on the client side
-    if (typeof window === 'undefined' || !app) {
-      setLoading(false);
-      return;
-    }
-
-    const fetchLogo = async () => {
-      setLoading(true);
-      try {
-        const cachedUrl = localStorage.getItem('fixedLogoUrl');
-        if (cachedUrl) {
-          setLogoUrl(cachedUrl);
-        }
-
-        const storage = getStorage(app);
-        const logoRef = ref(storage, 'logos/app-logo.png');
-        const url = await getDownloadURL(logoRef);
-        setLogoUrl(url);
-        localStorage.setItem('fixedLogoUrl', url);
-      } catch (error) {
-        console.error("ロゴ取得失敗:", error);
-        // If fetching fails, we might still have a cached URL
-        if (!localStorage.getItem('fixedLogoUrl')) {
-          setLogoUrl(null); // Clear logo if fetch fails and no cache
-        }
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchLogo();
-  }, [app]); // Rerun effect if the app instance changes
 
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -94,22 +57,14 @@ export function AppSidebar() {
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
         <div className="flex items-center justify-center rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
-          {loading ? (
-            <Skeleton className="h-8 w-8 rounded-full" />
-          ) : logoUrl ? (
-            <Image
-              id="logo-icon"
-              src={logoUrl}
-              alt="アプリロゴ"
-              width={32}
-              height={32}
-              className="rounded-md object-cover"
-            />
-          ) : (
-            <div className="flex items-center justify-center bg-purple-200 rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
-              <span className="text-lg font-bold text-purple-800 group-data-[collapsible=icon]:text-sm">W</span>
-            </div>
-          )}
+          <Image
+            id="logo-icon"
+            src="/app-logo.png"
+            alt="アプリロゴ"
+            width={32}
+            height={32}
+            className="rounded-md object-cover"
+          />
         </div>
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
           借金管理
