@@ -42,16 +42,24 @@ export default function SignupPage() {
       const user = userCredential.user;
 
       // Add role to Firestore
-      const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
-      const roleDocRef = doc(db, roleCollection, user.uid);
-      await setDoc(roleDocRef, { role: id, createdAt: new Date() });
+      try {
+        const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
+        const roleDocRef = doc(db, roleCollection, user.uid);
+        await setDoc(roleDocRef, { role: id });
+      } catch (firestoreError) {
+          console.error("Error setting user role in Firestore:", firestoreError);
+          setError('ユーザーロールの設定に失敗しました。管理者に連絡してください。');
+          // Optional: delete the created user if role setting fails
+          // await user.delete();
+          return; // Stop execution
+      }
 
       router.push('/dashboard');
     } catch (err: any) {
        if (err.code === 'auth/email-already-in-use') {
         setError('このIDは既に使用されています。');
       } else {
-        console.error(err);
+        console.error("Signup Error:", err);
         setError('サインアップ中にエラーが発生しました。');
       }
     }
