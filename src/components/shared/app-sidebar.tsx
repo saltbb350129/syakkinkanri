@@ -21,16 +21,11 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, useCollection, useFirestore, useFirebaseApp, useMemoFirebase } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
-import { useState, useEffect } from 'react';
-import { getStorage, ref, getDownloadURL } from 'firebase/storage';
-import { Skeleton } from '../ui/skeleton';
-import Image from 'next/image';
-
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -57,13 +52,11 @@ export function AppSidebar() {
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
         <div className="flex items-center justify-center rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
-          <Image
+          <img
             id="logo-icon"
             src="/app-logo.png"
             alt="アプリロゴ"
-            width={32}
-            height={32}
-            className="rounded-md object-cover"
+            className="rounded-md object-cover w-full h-full"
           />
         </div>
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
