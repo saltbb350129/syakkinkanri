@@ -1,8 +1,6 @@
 export type Borrower = {
   id: string;
   name: string;
-  email: string;
-  phone: string;
   loanReason: string;
   totalLoanAmount: number;
   outstandingBalance: number;
@@ -18,6 +16,7 @@ export type Debt = {
   status: 'アクティブ' | '完済' | '延滞';
   outstandingBalance: number;
   dueDate: string;
+  loanReason?: string;
 };
 
 export type Repayment = {
@@ -33,5 +32,4 @@ export type DelinquencyAlert = {
   loanId: string;
   amountOverdue: number;
   dueDate: string;
-  contactInfo: string;
 };
