@@ -12,18 +12,23 @@ import {
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
-  Users,
   Landmark,
   AlertTriangle,
   Settings,
   Wallet,
   User,
+  LogOut,
 } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { PlaceHolderImages } from '@/lib/placeholder-images';
-import { borrowers } from '@/lib/data';
+import { useAuth, useCollection, useFirestore, useUser } from '@/firebase';
+import { collection } from 'firebase/firestore';
+import type { Borrower } from '@/lib/types';
+import { signOut } from 'firebase/auth';
+import { Button } from '../ui/button';
+import { useMemo } from 'react';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -35,6 +40,18 @@ const navItems = [
 export function AppSidebar() {
   const pathname = usePathname();
   const userAvatar = PlaceHolderImages.find(img => img.id === 'user-avatar');
+  const { user } = useUser();
+  const auth = useAuth();
+  const db = useFirestore();
+  const router = useRouter();
+  
+  const borrowersCollection = useMemo(() => collection(db, 'borrowers'), [db]);
+  const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
+
+  const handleLogout = async () => {
+    await signOut(auth);
+    router.push('/login');
+  };
 
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -51,15 +68,16 @@ export function AppSidebar() {
         <SidebarMenu>
           {navItems.map((item) => (
             <SidebarMenuItem key={item.href}>
-              <Link href={item.href}>
                 <SidebarMenuButton
+                  asChild
                   isActive={pathname.startsWith(item.href)}
                   tooltip={{ children: item.label }}
                 >
-                  <item.icon />
-                  <span>{item.label}</span>
+                  <Link href={item.href}>
+                    <item.icon />
+                    <span>{item.label}</span>
+                  </Link>
                 </SidebarMenuButton>
-              </Link>
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
@@ -70,17 +88,30 @@ export function AppSidebar() {
                     借り手
                 </span>
             </SidebarMenuItem>
-          {borrowers.map((borrower) => (
+            <SidebarMenuItem>
+                 <SidebarMenuButton
+                  asChild
+                  isActive={pathname === '/borrowers'}
+                  tooltip={{ children: "借り手一覧" }}
+                >
+                  <Link href="/borrowers">
+                    <Users />
+                    <span>借り手一覧</span>
+                  </Link>
+                </SidebarMenuButton>
+            </SidebarMenuItem>
+          {borrowers?.map((borrower) => (
             <SidebarMenuItem key={borrower.id}>
-              <Link href={`/borrowers/${borrower.id}`}>
-                <SidebarMenuButton
+              <SidebarMenuButton
+                  asChild
                   isActive={pathname === `/borrowers/${borrower.id}`}
                   tooltip={{ children: borrower.name }}
                 >
-                  <User />
-                  <span>{borrower.name}</span>
+                  <Link href={`/borrowers/${borrower.id}`}>
+                    <User />
+                    <span>{borrower.name}</span>
+                  </Link>
                 </SidebarMenuButton>
-              </Link>
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
@@ -92,10 +123,13 @@ export function AppSidebar() {
               <AvatarFallback>KK</AvatarFallback>
             </Avatar>
             <div className="flex flex-col group-data-[collapsible=icon]:hidden">
-                <span className="text-sm font-semibold">ユーザー</span>
-                <span className="text-xs text-muted-foreground">user@email.com</span>
+                <span className="text-sm font-semibold">{user?.email}</span>
             </div>
         </div>
+        <Button onClick={handleLogout} variant="ghost" className="w-full justify-start group-data-[collapsible=icon]:justify-center">
+            <LogOut className="h-4 w-4 mr-2 group-data-[collapsible=icon]:mr-0" />
+            <span className="group-data-[collapsible=icon]:hidden">ログアウト</span>
+        </Button>
       </SidebarFooter>
     </Sidebar>
   );
