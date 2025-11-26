@@ -44,11 +44,11 @@ export function AppSidebar() {
   const db = useFirestore();
   const app = useFirebaseApp();
   const router = useRouter();
-  const [icon, setIcon] = useState<string | null>('/app-logo.png');
+  const [icon, setIcon] = useState<string | null>(null);
 
   useEffect(() => {
     async function fetchIcon() {
-      if (typeof window === 'undefined') return;
+      if (typeof window === 'undefined' || !app) return;
 
       const cachedIcon = localStorage.getItem('app-icon');
       if (cachedIcon) {
@@ -56,17 +56,16 @@ export function AppSidebar() {
         return;
       }
       
-      if (app) {
-        try {
-          const storage = getStorage(app, "gs://w-yachin-kanban.appspot.com");
-          const logoRef = ref(storage, 'logos/app-logo.png');
-          const url = await getDownloadURL(logoRef);
-          setIcon(url);
-          localStorage.setItem('app-icon', url);
-        } catch (error) {
-          console.error("Error fetching logo from Firebase Storage:", error);
-          setIcon('/app-logo.png'); // fallback to public asset
-        }
+      try {
+        // Explicitly specify the storage bucket URL
+        const storage = getStorage(app, "gs://w-yachin-kanban.appspot.com");
+        const logoRef = ref(storage, 'logos/app-logo.png');
+        const url = await getDownloadURL(logoRef);
+        setIcon(url);
+        localStorage.setItem('app-icon', url);
+      } catch (error) {
+        console.error("Error fetching logo from Firebase Storage:", error);
+        // Fallback or error handling can be added here if needed
       }
     }
 
