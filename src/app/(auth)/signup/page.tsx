@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 
 export default function SignupPage() {
-  const [email, setEmail] = useState('');
+  const [id, setId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const auth = useAuth();
@@ -20,21 +20,30 @@ export default function SignupPage() {
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
-    // Use admin@example.com and editor@example.com as required
-    if (email === 'admin@example.com' && password === '350129') {
-        // valid admin
-    } else if (email === 'editor@example.com' && password === '000022') {
-        // valid editor
-    } else if (email === 'admin@example.com' || email === 'editor@example.com') {
+    
+    const email = `${id}@example.com`;
+
+    if (id === 'admin' && password !== '350129') {
         setError('指定されたパスワードと一致しません。');
         return;
+    } else if (id === 'editor' && password !== '000022') {
+        setError('指定されたパスワードと一致しません。');
+        return;
+    } else if (id !== 'admin' && id !== 'editor') {
+        setError('IDは "admin" または "editor" である必要があります。');
+        return;
     }
+
 
     try {
       await createUserWithEmailAndPassword(auth, email, password);
       router.push('/dashboard');
     } catch (err: any) {
-      setError(err.message);
+       if (err.code === 'auth/email-already-in-use') {
+        setError('このIDは既に使用されています。');
+      } else {
+        setError('サインアップ中にエラーが発生しました。');
+      }
     }
   };
 
@@ -48,16 +57,16 @@ export default function SignupPage() {
         <CardContent>
           <form onSubmit={handleSignup} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="email">メールアドレス</Label>
+              <Label htmlFor="id">ID</Label>
               <Input
-                id="email"
-                type="email"
-                placeholder="user@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                id="id"
+                type="text"
+                placeholder="admin または editor"
+                value={id}
+                onChange={(e) => setId(e.target.value)}
                 required
               />
-               <p className="text-xs text-muted-foreground">管理者: admin@example.com, 編集者: editor@example.com</p>
+               <p className="text-xs text-muted-foreground">管理者: admin, 編集者: editor</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="password">パスワード</Label>
