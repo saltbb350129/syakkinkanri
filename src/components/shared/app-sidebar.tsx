@@ -59,11 +59,13 @@ export function AppSidebar() {
       }
 
       try {
-        const storage = getStorage(app);
-        const logoRef = ref(storage, 'logos/app-logo.png');
-        const downloadUrl = await getDownloadURL(logoRef);
-        setLogoUrl(downloadUrl);
-        localStorage.setItem('app-logo-url', downloadUrl);
+        if (app) {
+          const storage = getStorage(app);
+          const logoRef = ref(storage, 'logos/app-logo.png');
+          const downloadUrl = await getDownloadURL(logoRef);
+          setLogoUrl(downloadUrl);
+          localStorage.setItem('app-logo-url', downloadUrl);
+        }
       } catch (error) {
         console.error("Error fetching logo from Firebase Storage:", error);
         // Optionally set a fallback icon or handle the error
