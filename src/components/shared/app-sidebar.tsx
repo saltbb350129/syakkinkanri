@@ -21,12 +21,11 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, useCollection, useFirestore, useFirebaseApp, useMemoFirebase } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
-import Image from 'next/image';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -40,7 +39,7 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
-  
+
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
 
@@ -52,7 +51,10 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
-        <Image src="/app-logo.png" alt="アプリロゴ" width={32} height={32} className="size-8 group-data-[collapsible=icon]:size-6 transition-all" />
+        {/* Static Logo Placeholder */}
+        <div className="flex items-center justify-center bg-purple-200 rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
+           <span className="text-lg font-bold text-purple-800 group-data-[collapsible=icon]:text-sm">K</span>
+        </div>
         <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
           借金管理
         </h1>
