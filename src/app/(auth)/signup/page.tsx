@@ -5,16 +5,18 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useAuth } from '@/firebase';
+import { useAuth, useFirestore } from '@/firebase';
 import { createUserWithEmailAndPassword } from 'firebase/auth';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { doc, setDoc } from 'firebase/firestore';
 
 export default function SignupPage() {
   const [id, setId] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const auth = useAuth();
+  const db = useFirestore();
   const router = useRouter();
 
   const handleSignup = async (e: React.FormEvent) => {
@@ -36,12 +38,20 @@ export default function SignupPage() {
 
 
     try {
-      await createUserWithEmailAndPassword(auth, email, password);
+      const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
+
+      // Add role to Firestore
+      const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
+      const roleDocRef = doc(db, roleCollection, user.uid);
+      await setDoc(roleDocRef, { role: id, createdAt: new Date() });
+
       router.push('/dashboard');
     } catch (err: any) {
        if (err.code === 'auth/email-already-in-use') {
         setError('このIDは既に使用されています。');
       } else {
+        console.error(err);
         setError('サインアップ中にエラーが発生しました。');
       }
     }
