@@ -21,9 +21,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { PlaceHolderImages } from '@/lib/placeholder-images';
-import { useAuth, useCollection, useFirestore, useUser, useMemoFirebase, useFirebaseApp } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useFirebaseApp } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
@@ -41,8 +39,6 @@ const navItems = [
 
 export function AppSidebar() {
   const pathname = usePathname();
-  const userAvatar = PlaceHolderImages.find(img => img.id === 'user-avatar');
-  const { user } = useUser();
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
@@ -91,11 +87,6 @@ export function AppSidebar() {
     await signOut(auth);
     router.push('/login');
   };
-
-  const getEmailUsername = (email: string | null | undefined) => {
-    if (!email) return 'User';
-    return email.split('@')[0];
-  }
 
   return (
     <Sidebar variant="inset" collapsible="icon">
@@ -167,15 +158,6 @@ export function AppSidebar() {
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className="items-center">
-        <div className="flex items-center gap-2 w-full p-2">
-            <Avatar className="h-8 w-8">
-              {userAvatar && <AvatarImage src={userAvatar.imageUrl} alt={userAvatar.description} data-ai-hint={userAvatar.imageHint} />}
-              <AvatarFallback>KK</AvatarFallback>
-            </Avatar>
-            <div className="flex flex-col group-data-[collapsible=icon]:hidden">
-                <span className="text-sm font-semibold">{getEmailUsername(user?.email)}</span>
-            </div>
-        </div>
         <Button onClick={handleLogout} variant="ghost" className="w-full justify-start group-data-[collapsible=icon]:justify-center">
             <LogOut className="h-4 w-4 mr-2 group-data-[collapsible=icon]:mr-0" />
             <span className="group-data-[collapsible=icon]:hidden">ログアウト</span>
