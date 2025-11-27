@@ -17,7 +17,6 @@ import {
   User,
   LogOut,
   Users,
-  Settings,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -32,7 +31,6 @@ const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
   { href: '/debts', icon: Landmark, label: '借金一覧' },
   { href: '/delinquency-alerts', icon: AlertTriangle, label: '延滞アラート' },
-  { href: '/settings', icon: Settings, label: '設定' },
 ];
 
 export function AppSidebar() {
