@@ -42,7 +42,7 @@ export function Logo({ icon, setIcon }: LogoProps) {
   const handleIconChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     if (!isAdmin) return;
     const file = event.target.files?.[0];
-    if (file) {
+    if (file && db) {
       setIsUploading(true);
       try {
         const { firebaseApp } = initializeFirebase();
@@ -74,35 +74,40 @@ export function Logo({ icon, setIcon }: LogoProps) {
   };
 
   return (
-    <div
-      className="relative group size-8 rounded-md flex items-center justify-center transition-all group-data-[collapsible=icon]:size-6"
-      onClick={isAdmin ? handleIconClick : undefined}
-      style={{ cursor: isAdmin ? 'pointer' : 'default' }}
-    >
-      <input 
-        type="file" 
-        ref={fileInputRef}
-        className="hidden" 
-        onChange={handleIconChange}
-        accept="image/*"
-        disabled={!isAdmin || isUploading}
-      />
-      {icon ? (
-        <Image src={icon} alt="アプリロゴ" layout="fill" className="rounded-md object-cover" />
-      ) : (
-        <div className="bg-muted rounded-md w-full h-full flex items-center justify-center">
-          <Building className="text-muted-foreground" />
-        </div>
-      )}
-      {isAdmin && (
-        <div className="absolute inset-0 bg-black/50 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-          {isUploading ? (
-            <Loader2 className="h-4 w-4 text-white animate-spin" />
-          ) : (
-            <ImageUp className="h-4 w-4 text-white" />
-          )}
-        </div>
-      )}
+    <div className="flex items-center justify-center gap-2 p-2 w-full">
+      <div
+        className="relative group size-8 rounded-md flex items-center justify-center transition-all group-data-[collapsible=icon]:size-6 shrink-0"
+        onClick={isAdmin ? handleIconClick : undefined}
+        style={{ cursor: isAdmin ? 'pointer' : 'default' }}
+      >
+        <input 
+          type="file" 
+          ref={fileInputRef}
+          className="hidden" 
+          onChange={handleIconChange}
+          accept="image/*"
+          disabled={!isAdmin || isUploading}
+        />
+        {icon ? (
+          <Image src={icon} alt="アプリロゴ" layout="fill" className="rounded-md object-cover" />
+        ) : (
+          <div className="bg-muted rounded-md w-full h-full flex items-center justify-center">
+            <Building className="text-muted-foreground" />
+          </div>
+        )}
+        {isAdmin && (
+          <div className="absolute inset-0 bg-black/50 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+            {isUploading ? (
+              <Loader2 className="h-4 w-4 text-white animate-spin" />
+            ) : (
+              <ImageUp className="h-4 w-4 text-white" />
+            )}
+          </div>
+        )}
+      </div>
+      <h1 className="text-xl font-bold gold-gradient-text truncate group-data-[collapsible=icon]:hidden">
+        借金管理
+      </h1>
     </div>
   );
 }

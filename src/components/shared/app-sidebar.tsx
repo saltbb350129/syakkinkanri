@@ -54,12 +54,15 @@ export function AppSidebar() {
 
       // 2. Fetch from Firestore
       try {
+        if (!db) return;
         const settingsDocRef = doc(db, 'settings', 'logo');
         const docSnap = await getDoc(settingsDocRef);
         if (docSnap.exists()) {
           const downloadURL = docSnap.data().url;
           setIcon(downloadURL);
           localStorage.setItem('app-icon', JSON.stringify(downloadURL));
+        } else {
+          localStorage.setItem('app-icon', 'null'); // Cache that it does not exist
         }
       } catch (error) {
         console.error("Error fetching logo from Firestore:", error);
@@ -70,7 +73,7 @@ export function AppSidebar() {
   }, [db]);
 
 
-  const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
+  const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
 
   const handleLogout = async () => {
@@ -80,8 +83,8 @@ export function AppSidebar() {
 
   return (
     <Sidebar variant="inset" collapsible="icon">
-      <SidebarHeader className="items-center justify-center text-center">
-        <Logo icon={icon} setIcon={setIcon} />
+      <SidebarHeader>
+          <Logo icon={icon} setIcon={setIcon} />
       </SidebarHeader>
       <SidebarContent>
         <SidebarMenu>
