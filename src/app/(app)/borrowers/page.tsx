@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import Link from 'next/link';
 import type { Borrower, Payment } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
@@ -27,8 +27,6 @@ export default function BorrowersPage() {
 
   useEffect(() => {
     if (installments > 0) {
-        // installmentsが変更されたときにpaymentHistoryの長さを調整する
-        // 既存の履歴を保持しつつ、長さが足りなければ新しい要素を追加し、長すぎれば切り捨てる
         const newHistory = Array.from({ length: installments }, (_, i) => 
             paymentHistory[i] || { amount: 0, done: false }
         );
@@ -36,7 +34,6 @@ export default function BorrowersPage() {
     } else {
         setPaymentHistory([]);
     }
-  // paymentHistoryを依存配列から削除して、installmentsの変更時のみ発火させる
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [installments]);
 
@@ -61,8 +58,7 @@ export default function BorrowersPage() {
     e.preventDefault();
     if (!db || !name) return;
     
-    //
-    const outstandingBalance = paymentHistory.filter(p=>!p.done).reduce((acc, p) => acc + (p.amount), 0);
+    const outstandingBalance = paymentHistory.filter(p=>!p.done).reduce((acc, p) => acc + (p.amount || 0), 0);
 
     try {
       await addDoc(collection(db, 'borrowers'), {

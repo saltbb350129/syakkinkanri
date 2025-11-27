@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit, collectionGroup } from 'firebase/firestore';
+import { collection, query, orderBy, limit } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
 import { useMemo } from 'react';
 
@@ -20,12 +20,6 @@ export default function DashboardPage() {
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
   
-  // This query was causing the permission error. Commenting it out.
-  // const allDebtsQuery = useMemoFirebase(() => db ? query(collectionGroup(db, 'debts')) : null, [db]);
-  // const { data: debts } = useCollection<Debt>(allDebtsQuery);
-  const debtsCollection = useMemoFirebase(() => db ? collection(db, 'debts') : null, [db]);
-  const { data: debts } = useCollection<Debt>(debtsCollection);
-
   const recentDebtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), orderBy('issueDate', 'desc'), limit(5)) : null, [db]);
   const { data: recentDebts } = useCollection<Debt>(recentDebtsQuery);
 
@@ -35,9 +29,9 @@ export default function DashboardPage() {
       totalLent: borrowers.reduce((acc, b) => acc + b.totalLoanAmount, 0),
       outstandingBalance: borrowers.reduce((acc, b) => acc + b.outstandingBalance, 0),
       activeDebts: borrowers.length, // Simplified to active borrowers
-      delinquentDebtsCount: debts?.filter(debt => debt.status === '延滞').length || 0,
+      delinquentDebtsCount: 0, // Placeholder, as we are not fetching all debts
     }
-  }, [borrowers, debts]);
+  }, [borrowers]);
 
   return (
     <>
