@@ -59,10 +59,10 @@ export default function BorrowersPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!db) return;
+    if (!db || !name) return;
     
     //
-    const outstandingBalance = paymentHistory.reduce((acc, p) => acc - (p.done ? p.amount : 0), totalLoanAmount);
+    const outstandingBalance = paymentHistory.filter(p=>!p.done).reduce((acc, p) => acc + (p.amount), 0);
 
     try {
       await addDoc(collection(db, 'borrowers'), {
