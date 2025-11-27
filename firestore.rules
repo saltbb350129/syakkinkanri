@@ -3,45 +3,16 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ロゴ（画像）: 閲覧は全ログインユーザー、書き込み・削除は管理者のみ
+    // ロゴ: 閲覧は全ログインユーザー、書き込みは管理者のみ
     match /settings/logo {
-      allow read: if request.auth != null; // ログインユーザーなら閲覧可
+      allow read: if request.auth != null;
       allow write, delete: if request.auth != null
-                           && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2"; // 管理者 UID
-    }
-    
-    // settingsドキュメント: 管理者のみ読み書き可能
-    match /settings/{docId} {
-        allow read, write: if request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
+                           && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2"; // ←管理者UID
     }
 
-    // Borrowersと関連サブコレクション: 管理者のみ読み書き可能
-    match /borrowers/{borrowerId} {
-      allow read, write: if request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
-    }
-    
-    match /borrowers/{borrowerId}/debts/{debtId} {
-        allow read, write: if request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
-    }
-
-    // rolesコレクション: 管理者のみが読み書き可能
-     match /roles_admin/{uid} {
-      allow get: if request.auth.uid == uid;
-      allow list, write: if request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
-    }
-     match /roles_editor/{uid} {
-      allow get: if request.auth.uid == uid;
-      allow list, write: if request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
-    }
-
-    // notificationsコレクション: 管理者のみが読み書き可能
-    match /notifications/{notificationId} {
-      allow read, write: if request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
-    }
-
-    // debts collection group: 管理者のみが読み取り可能
-    match /{path=**}/debts/{debtId} {
-       allow read, write: if request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
+    // 開発中は全コレクション・全ドキュメントにアクセス可能
+    match /{document=**} {
+      allow read, write: if request.auth != null;
     }
   }
 }
