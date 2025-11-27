@@ -1,19 +1,43 @@
 rules_version = '2';
+
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions for role checks
+    // Helper functions
     function isAdmin() {
-      return request.auth.token.email == "admin@example.com";
+      return request.auth != null && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
     }
 
     function isEditor() {
-      // In a real app, you might have a list of editor emails
-      return request.auth.token.email.endsWith('@example.com');
+      // In a real app, you might have a list of editor UIDs
+      // For now, any authenticated user who is not admin can be an "editor"
+      // Or, you can manage roles in a separate collection.
+      // This example allows any authenticated user to act as an editor.
+      return request.auth != null;
     }
 
-    // Allow logged-in users to read their own role document
-    match /roles_admin/{uid} {
+    // Logo settings: read by any authenticated user, write by admin only
+    match /settings/logo {
+      allow read: if isEditor();
+      allow write, delete: if isAdmin();
+    }
+    
+    // Allow admin/editor to read/write other settings if needed
+    match /settings/{docId} {
+        allow read, write: if isAdmin() || isEditor();
+    }
+
+    // Borrowers and their subcollections
+    match /borrowers/{borrowerId} {
+      allow read, write: if isAdmin() || isEditor();
+    }
+    
+    match /borrowers/{borrowerId}/debts/{debtId} {
+        allow read, write: if isAdmin() || isEditor();
+    }
+
+    // Roles collections: allow users to read their own role, admin can manage all
+     match /roles_admin/{uid} {
       allow get: if request.auth.uid == uid;
       allow list, write: if isAdmin();
     }
@@ -22,26 +46,10 @@ service cloud.firestore {
       allow list, write: if isAdmin();
     }
 
-    // BORROWERS: Allow read/write for admins and editors
-    match /borrowers/{borrowerId} {
-      allow read, write: if request.auth != null;
-    }
-    
-    // DEBTS: Subcollection of borrowers
-    match /borrowers/{borrowerId}/debts/{debtId} {
-        allow read, write: if request.auth != null;
-    }
-    
-    // SETTINGS: Allow read for all authenticated, write for admin
-    match /settings/{docId} {
-        allow read: if request.auth != null;
-        allow write: if isAdmin();
-    }
-
-    // NOTIFICATIONS: Allow read for all authenticated, write for admin
+    // Notifications: read for authenticated, write for admin
     match /notifications/{notificationId} {
-        allow read: if request.auth != null;
-        allow write: if isAdmin();
+      allow read: if isEditor();
+      allow write: if isAdmin();
     }
   }
 }
