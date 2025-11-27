@@ -21,15 +21,13 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, useCollection, useFirestore, useMemoFirebase, useFirebaseApp } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import { useEffect, useState } from 'react';
-import { getStorage, ref, getDownloadURL } from 'firebase/storage';
 import Image from 'next/image';
-
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -42,36 +40,10 @@ export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
   const db = useFirestore();
-  const app = useFirebaseApp();
   const router = useRouter();
-  const [icon, setIcon] = useState<string | null>(null);
 
-  useEffect(() => {
-    async function fetchIcon() {
-      if (typeof window === 'undefined' || !app) return;
-
-      const cachedIcon = localStorage.getItem('app-icon');
-      if (cachedIcon) {
-        setIcon(cachedIcon);
-        return;
-      }
-      
-      try {
-        // Explicitly specify the storage bucket URL
-        const storage = getStorage(app, "gs://w-yachin-kanban.appspot.com");
-        const logoRef = ref(storage, 'logos/app-logo.png');
-        const url = await getDownloadURL(logoRef);
-        setIcon(url);
-        localStorage.setItem('app-icon', url);
-      } catch (error) {
-        console.error("Error fetching logo from Firebase Storage:", error);
-        // Fallback or error handling can be added here if needed
-      }
-    }
-
-    fetchIcon();
-  }, [app]);
-
+  // Hardcoded public URL for the logo
+  const logoUrl = "https://firebasestorage.googleapis.com/v0/b/w-yachin-kanban.appspot.com/o/logos%2Fapp-logo.png?alt=media";
 
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -85,15 +57,14 @@ export function AppSidebar() {
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
         <div className="flex items-center justify-center rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
-          {icon ? (
-            <Image
+          {logoUrl ? (
+            // Using a standard img tag for simplicity and reliability
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
               id="logo-icon"
-              src={icon}
+              src={logoUrl}
               alt="アプリロゴ"
-              width={32}
-              height={32}
               className="rounded-md object-cover w-full h-full"
-              unoptimized
             />
           ) : (
             <div className="bg-muted rounded-md w-full h-full" />
