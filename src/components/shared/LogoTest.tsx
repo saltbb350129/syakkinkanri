@@ -22,7 +22,7 @@ export default function LogoTest() {
     <div className="flex items-center gap-2 p-2">
       {/* ロゴ部分 */}
       <div
-        className="h-10 w-10 rounded-lg bg-gray-200 flex items-center justify-center cursor-pointer overflow-hidden"
+        className="h-10 w-10 rounded-lg flex items-center justify-center cursor-pointer overflow-hidden"
         onClick={handleClick}
       >
         <input
@@ -46,8 +46,8 @@ export default function LogoTest() {
       </div>
 
       {/* タイトル部分 */}
-      <h1 className="text-xl font-bold silver-gradient-text group-data-[collapsible=icon]:hidden">
-        家賃・看板管理
+      <h1 className="text-2xl font-bold silver-gradient-text group-data-[collapsible=icon]:hidden">
+        借金管理
       </h1>
     </div>
   );
