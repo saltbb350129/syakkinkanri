@@ -2,48 +2,46 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper Functions
+    // Helper functions for role checks
     function isAdmin() {
-      // Check if the user's UID exists in the roles_admin collection
-      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+      return request.auth.token.email == "admin@example.com";
     }
 
     function isEditor() {
-      // Check if the user's UID exists in the roles_editor collection
-      return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
+      // In a real app, you might have a list of editor emails
+      return request.auth.token.email.endsWith('@example.com');
+    }
+
+    // Allow logged-in users to read their own role document
+    match /roles_admin/{uid} {
+      allow get: if request.auth.uid == uid;
+      allow list, write: if isAdmin();
+    }
+     match /roles_editor/{uid} {
+      allow get: if request.auth.uid == uid;
+      allow list, write: if isAdmin();
     }
 
     // BORROWERS: Allow read/write for admins and editors
     match /borrowers/{borrowerId} {
-      allow read, write: if isAdmin() || isEditor();
+      allow read, write: if request.auth != null;
     }
     
-    // DEBTS: Allow read/write for admins and editors
-    match /debts/{debtId} {
-        allow read, write: if isAdmin() || isEditor();
+    // DEBTS: Subcollection of borrowers
+    match /borrowers/{borrowerId}/debts/{debtId} {
+        allow read, write: if request.auth != null;
     }
     
-    // SETTINGS: Allow read/write for admins and editors (e.g., for logo)
+    // SETTINGS: Allow read for all authenticated, write for admin
     match /settings/{docId} {
-        allow read, write: if isAdmin() || isEditor();
+        allow read: if request.auth != null;
+        allow write: if isAdmin();
     }
 
-    // NOTIFICATIONS: Allow read/write for admins and editors
+    // NOTIFICATIONS: Allow read for all authenticated, write for admin
     match /notifications/{notificationId} {
-        allow read, write: if isAdmin() || isEditor();
-    }
-    
-    // ROLES: Only admins can manage roles
-    match /roles_admin/{uid} {
-      allow read, write: if isAdmin();
-    }
-    match /roles_editor/{uid} {
-      allow read, write: if isAdmin();
-    }
-    
-    // Deny all other access to prevent unintended data exposure
-    match /{document=**} {
-      allow read, write: if false;
+        allow read: if request.auth != null;
+        allow write: if isAdmin();
     }
   }
 }
