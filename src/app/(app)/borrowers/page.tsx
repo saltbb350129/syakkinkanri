@@ -17,18 +17,21 @@ export default function BorrowersPage() {
   const db = useFirestore();
   const { toast } = useToast();
 
-  // Firestore data
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
 
-  // Form state
   const [name, setName] = useState('');
   const [totalLoanAmount, setTotalLoanAmount] = useState(0);
   const [installments, setInstallments] = useState(1);
   const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
 
   useEffect(() => {
-    setPaymentHistory(prev => Array.from({ length: installments }, (_, i) => prev[i] || { amount: 0, done: false }));
+    if (installments > 0) {
+        const newHistory = Array.from({ length: installments }, (_, i) => paymentHistory[i] || { amount: 0, done: false });
+        setPaymentHistory(newHistory);
+    } else {
+        setPaymentHistory([]);
+    }
   }, [installments]);
 
   const updatePayment = (index: number, amount: number) => {
@@ -44,7 +47,7 @@ export default function BorrowersPage() {
   };
 
   const remainingBalance = useMemo(() => {
-    return paymentHistory.reduce((acc, p) => acc - (p.done ? p.amount : 0), totalLoanAmount);
+    return paymentHistory.reduce((acc, p) => acc + (p.done ? p.amount : 0), totalLoanAmount);
   }, [paymentHistory, totalLoanAmount]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -75,7 +78,7 @@ export default function BorrowersPage() {
     if (!db) return;
     const newHistory = [...borrower.paymentHistory];
     newHistory[index].done = !newHistory[index].done;
-    const remaining = newHistory.reduce((acc, p) => acc - (p.done ? p.amount : 0), borrower.totalLoanAmount);
+    const remaining = newHistory.reduce((acc, p) => acc + (p.done ? p.amount : 0), borrower.totalLoanAmount);
     try {
       await updateDoc(doc(db, "borrowers", borrower.id), {
         paymentHistory: newHistory,

@@ -38,7 +38,7 @@ export default function BorrowerDetailPage() {
     const newHistory = [...paymentHistory];
     newHistory[index].done = !newHistory[index].done;
     
-    const remaining = newHistory.reduce((acc, p) => acc - (p.done ? p.amount : 0), borrower.totalLoanAmount);
+    const remaining = newHistory.reduce((acc, p) => acc + (p.done ? p.amount : 0), borrower.totalLoanAmount);
     
     try {
       if (docRef) {
