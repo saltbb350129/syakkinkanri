@@ -1,140 +1,49 @@
-/**
- * Core Philosophy:
- * This ruleset establishes a security model where any authenticated user has full
- * read and write access to all data within the application. The reasoning provided
- * indicates that there is no user-specific ownership or role-based access control
- * at this stage. The primary security measure is to ensure that only signed-in
- * users (including those authenticated anonymously) can interact with the database,
- * preventing public, unauthenticated access.
- *
- * Data Structure:
- * The data is organized into two main top-level collections:
- * - /borrowers/{borrowerId}: Stores the primary information for each borrower.
- * - /loan_agreements/{loanAgreementId}: Stores loan contract documents.
- * Additionally, each borrower document can contain a subcollection for individual payments:
- * - /borrowers/{borrowerId}/payments/{paymentId}
- *
- * Key Security Decisions:
- * - Authenticated Access Only: All operations (read, write, delete) across all
- *   collections require the user to be signed in. This provides a baseline of
- *   security.
- * - No Ownership Model: As there are no 'ownerId' or 'creatorId' fields on the
- *   top-level documents, the rules do not enforce any concept of data ownership.
- *   Any authenticated user can modify or delete any record.
- * - Relational Integrity: For subcollections like 'payments', rules enforce that
- *   the document's internal 'borrowerId' correctly links back to its parent
- *   borrower document in the path, maintaining data consistency.
- *
- * Denormalization for Authorization:
- * This ruleset does not rely on denormalization for authorization, as the current
- * model grants access to all authenticated users. If a more granular, per-borrower
- * security model were required in the future, a `members` map (e.g.,
- * { members: { 'user_abc': 'editor' } }) should be denormalized onto each
- * `/borrowers/{borrowerId}` document to enable role-based checks.
- *
- * Structural Segregation:
- * The separation of borrowers, loan agreements, and payments into distinct
- * collections and subcollections provides a clear and secure structure. This
- * allows for distinct security rules per data type and enables efficient, secure
- * list operations scoped to specific collections.
- */
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // -------------------------------------------------------------------------
     // Helper Functions
-    // -------------------------------------------------------------------------
-
-    /**
-     * Checks if the user is authenticated. This is the baseline security
-     * requirement for all data access in this application.
-     */
-    function isSignedIn() {
-      return request.auth != null;
+    function isAdmin() {
+      // Check if the user's UID exists in the roles_admin collection
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
-    /**
-     * Ensures that a user is authenticated and that the document they are trying
-     * to modify or delete actually exists. Prevents writes to non-existent paths.
-     */
-    function isAuthenticatedAndResourceExists() {
-      return isSignedIn() && resource != null;
+    function isEditor() {
+      // Check if the user's UID exists in the roles_editor collection
+      return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
     }
 
-    /**
-     * On payment creation, validates that the new payment document contains a
-     * 'borrowerId' field that matches the ID of the parent borrower document
-     * in the path. This enforces relational integrity.
-     */
-    function hasValidPaymentData(borrowerId) {
-      return request.resource.data.borrowerId == borrowerId;
-    }
-
-    /**
-     * On payment update, ensures that the 'borrowerId' field cannot be changed.
-     * This protects the fundamental relationship between a payment and its borrower.
-     */
-    function isPaymentBorrowerIdImmutable() {
-      return request.resource.data.borrowerId == resource.data.borrowerId;
-    }
-
-
-    // -------------------------------------------------------------------------
-    // Collection Rules
-    // -------------------------------------------------------------------------
-
-    /**
-     * @description Manages borrower loan data. Any authenticated user can create,
-     * read, update, and delete any borrower record.
-     * @path /borrowers/{borrowerId}
-     * @allow (get, list, create, update, delete) if user is authenticated.
-     *        e.g., auth.uid = 'some_user_id' can read or write any borrower.
-     * @deny (get, list, create, update, delete) if user is not authenticated.
-     *       e.g., auth = null cannot access the collection.
-     * @principle Enforces a baseline of authenticated access for a globally shared dataset.
-     */
+    // BORROWERS: Allow read/write for admins and editors
     match /borrowers/{borrowerId} {
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isAuthenticatedAndResourceExists();
-      allow delete: if isAuthenticatedAndResourceExists();
-
-      /**
-       * @description Manages individual payment records for a specific borrower.
-       * Access is granted to any authenticated user, but rules ensure the payment
-       * is always correctly associated with its parent borrower.
-       * @path /borrowers/{borrowerId}/payments/{paymentId}
-       * @allow (create) if user is authenticated and the payment's borrowerId matches the path.
-       * @deny (update) if a user tries to change the payment's borrowerId.
-       * @principle Enforces relational integrity between a subcollection document and its parent.
-       */
-      match /payments/{paymentId} {
-        allow get: if isSignedIn();
-        allow list: if isSignedIn();
-        allow create: if isSignedIn() && hasValidPaymentData(borrowerId);
-        allow update: if isAuthenticatedAndResourceExists() && isPaymentBorrowerIdImmutable();
-        allow delete: if isAuthenticatedAndResourceExists();
-      }
+      allow read, write: if isAdmin() || isEditor();
+    }
+    
+    // DEBTS: Allow read/write for admins and editors
+    match /debts/{debtId} {
+        allow read, write: if isAdmin() || isEditor();
+    }
+    
+    // SETTINGS: Allow read/write for admins and editors (e.g., for logo)
+    match /settings/{docId} {
+        allow read, write: if isAdmin() || isEditor();
     }
 
-    /**
-     * @description Manages loan agreement documents. Any authenticated user has
-     * full permissions to manage these records.
-     * @path /loan_agreements/{loanAgreementId}
-     * @allow (get, list, create, update, delete) if user is authenticated.
-     *        e.g., auth.uid = 'some_user_id' can create a new loan agreement.
-     * @deny (get, list, create, update, delete) if user is not authenticated.
-     *       e.g., auth = null cannot access the collection.
-     * @principle Enforces a baseline of authenticated access for a globally shared dataset.
-     */
-    match /loan_agreements/{loanAgreementId} {
-      allow get: if isSignedIn();
-      allow list: if isSignedIn();
-      allow create: if isSignedIn();
-      allow update: if isAuthenticatedAndResourceExists();
-      allow delete: if isAuthenticatedAndResourceExists();
+    // NOTIFICATIONS: Allow read/write for admins and editors
+    match /notifications/{notificationId} {
+        allow read, write: if isAdmin() || isEditor();
+    }
+    
+    // ROLES: Only admins can manage roles
+    match /roles_admin/{uid} {
+      allow read, write: if isAdmin();
+    }
+    match /roles_editor/{uid} {
+      allow read, write: if isAdmin();
+    }
+    
+    // Deny all other access to prevent unintended data exposure
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
