@@ -27,11 +27,17 @@ export default function BorrowersPage() {
 
   useEffect(() => {
     if (installments > 0) {
-        const newHistory = Array.from({ length: installments }, (_, i) => paymentHistory[i] || { amount: 0, done: false });
+        // installmentsが変更されたときにpaymentHistoryの長さを調整する
+        // 既存の履歴を保持しつつ、長さが足りなければ新しい要素を追加し、長すぎれば切り捨てる
+        const newHistory = Array.from({ length: installments }, (_, i) => 
+            paymentHistory[i] || { amount: 0, done: false }
+        );
         setPaymentHistory(newHistory);
     } else {
         setPaymentHistory([]);
     }
+  // paymentHistoryを依存配列から削除して、installmentsの変更時のみ発火させる
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [installments]);
 
   const updatePayment = (index: number, amount: number) => {
@@ -47,19 +53,23 @@ export default function BorrowersPage() {
   };
 
   const remainingBalance = useMemo(() => {
-    return paymentHistory.reduce((acc, p) => acc + (p.done ? p.amount : 0), totalLoanAmount);
+    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
+    return totalLoanAmount - paidAmount;
   }, [paymentHistory, totalLoanAmount]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!db) return;
+    
+    //
+    const outstandingBalance = paymentHistory.reduce((acc, p) => acc - (p.done ? p.amount : 0), totalLoanAmount);
 
     try {
       await addDoc(collection(db, 'borrowers'), {
         name,
         totalLoanAmount,
         installments,
-        outstandingBalance: remainingBalance,
+        outstandingBalance: outstandingBalance,
         paymentHistory,
         createdAt: serverTimestamp(),
       });
@@ -71,22 +81,6 @@ export default function BorrowersPage() {
     } catch (err) {
       console.error(err);
       toast({ variant: 'destructive', title: 'エラー', description: '借り手の登録に失敗しました。' });
-    }
-  };
-  
-  const togglePaymentDoneForBorrower = async (borrower: Borrower, index: number) => {
-    if (!db) return;
-    const newHistory = [...borrower.paymentHistory];
-    newHistory[index].done = !newHistory[index].done;
-    const remaining = newHistory.reduce((acc, p) => acc + (p.done ? p.amount : 0), borrower.totalLoanAmount);
-    try {
-      await updateDoc(doc(db, "borrowers", borrower.id), {
-        paymentHistory: newHistory,
-        outstandingBalance: remaining
-      });
-       toast({ title: '更新完了', description: `${borrower.name}さんの返済状況を更新しました。` });
-    } catch { 
-        toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。' });
     }
   };
   

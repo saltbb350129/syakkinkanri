@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useMemo } from 'react';
 import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc, updateDoc } from 'firebase/firestore';
 import { useParams, notFound } from 'next/navigation';
@@ -20,35 +20,39 @@ export default function BorrowerDetailPage() {
   const { toast } = useToast();
   
   const docRef = useMemoFirebase(() => db && id ? doc(db, 'borrowers', id) : null, [db, id]);
-  const { data: borrower, isLoading } = useDoc<Borrower>(docRef);
+  const { data: borrower, isLoading, error } = useDoc<Borrower>(docRef);
 
   const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
-  const [outstandingBalance, setOutstandingBalance] = useState(0);
-
+  
   useEffect(() => {
     if (borrower) {
       setPaymentHistory(borrower.paymentHistory);
-      setOutstandingBalance(borrower.outstandingBalance);
     }
   }, [borrower]);
+  
+  const outstandingBalance = useMemo(() => {
+    if (!borrower) return 0;
+    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
+    return borrower.totalLoanAmount - paidAmount;
+  }, [borrower, paymentHistory]);
+
 
   const togglePaymentDone = async (index: number) => {
-    if (!borrower || !db) return;
+    if (!borrower || !db || !docRef) return;
     
     const newHistory = [...paymentHistory];
     newHistory[index].done = !newHistory[index].done;
     
-    const remaining = newHistory.reduce((acc, p) => acc + (p.done ? p.amount : 0), borrower.totalLoanAmount);
+    setPaymentHistory(newHistory);
+    
+    const paidAmount = newHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
+    const newOutstandingBalance = borrower.totalLoanAmount - paidAmount;
     
     try {
-      if (docRef) {
         await updateDoc(docRef, {
           paymentHistory: newHistory,
-          outstandingBalance: remaining
+          outstandingBalance: newOutstandingBalance
         });
-      }
-      setPaymentHistory(newHistory);
-      setOutstandingBalance(remaining);
       toast({ title: '更新完了', description: `${borrower.name}さんの返済状況を更新しました。` });
     } catch {
       toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。' });
