@@ -4,7 +4,7 @@
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "Borrower",
       "type": "object",
-      "description": "Represents a borrower with their personal and contact information.",
+      "description": "Represents a borrower with their loan details and payment history.",
       "properties": {
         "id": {
           "type": "string",
@@ -12,42 +12,30 @@
         },
         "name": {
           "type": "string",
-          "description": "The full name of the borrower."
+          "description": "The name of the borrower."
         },
         "totalLoanAmount": {
           "type": "number",
-          "description": "The total amount of money loaned to the borrower."
+          "description": "The total amount of the loan given to the borrower."
         },
         "installments": {
           "type": "number",
-          "description": "The total number of installments for the loan."
+          "description": "The number of installments for the loan repayment."
         },
         "outstandingBalance": {
           "type": "number",
-          "description": "The remaining balance to be paid by the borrower."
+          "description": "The remaining balance of the loan that the borrower owes."
         },
         "paymentHistory": {
           "type": "array",
-          "description": "An array tracking each payment installment.",
+          "description": "An array of payment entries, each representing a payment made by the borrower.",
           "items": {
-            "type": "object",
-            "properties": {
-              "amount": {
-                "type": "number",
-                "description": "The amount paid for this installment."
-              },
-              "done": {
-                "type": "boolean",
-                "description": "Whether this installment has been paid."
-              }
-            },
-            "required": ["amount", "done"]
+            "type": "string"
           }
         },
-        "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "The timestamp when the borrower was created."
+        "loanAgreementId": {
+          "type": "string",
+          "description": "Reference to LoanAgreement. (Relationship: LoanAgreement 1:1 Borrower)"
         }
       },
       "required": [
@@ -59,195 +47,76 @@
         "paymentHistory"
       ]
     },
-    "Debt": {
+    "Payment": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Debt",
+      "title": "Payment",
       "type": "object",
-      "description": "Represents a loan issued to a borrower.",
+      "description": "Represents a single payment made by a borrower.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Loan entity."
+          "description": "Unique identifier for the Payment entity."
         },
         "borrowerId": {
           "type": "string",
-          "description": "Reference to Borrower. (Relationship: Borrower 1:N Loan)"
+          "description": "Reference to Borrower. (Relationship: Borrower 1:N Payment)"
         },
         "amount": {
           "type": "number",
-          "description": "The amount lent to the borrower."
+          "description": "The amount of the payment."
         },
-        "interestRate": {
-          "type": "number",
-          "description": "The interest rate for the loan."
-        },
-        "issueDate": {
+        "date": {
           "type": "string",
-          "description": "The date the loan was issued.",
+          "description": "The date when the payment was made.",
           "format": "date-time"
         },
-        "status": {
-            "type": "string",
-            "enum": ["アクティブ", "完済", "延滞"]
+        "method": {
+          "type": "string",
+          "description": "The method of payment used (e.g., cash, check, online transfer)."
         },
-        "outstandingBalance": {
-          "type": "number",
-          "description": "The outstanding balance for the loan."
-        },
-        "dueDate": {
-            "type": "string",
-            "format": "date-time"
-        },
-        "loanReason": {
-            "type": "string"
-        },
-        "installments": {
-            "type": "number"
-        },
-        "repayments": {
-            "type": "array",
-            "items": {
-                "type": "object",
-                "properties": {
-                    "paid": { "type": "boolean" },
-                    "date": { "type": "string", "format": "date-time"}
-                }
-            }
+        "done": {
+          "type": "boolean",
+          "description": "Indicates if the payment is completed."
         }
       },
       "required": [
         "id",
         "borrowerId",
         "amount",
-        "interestRate",
-        "issueDate",
-        "status",
-        "outstandingBalance",
-        "dueDate",
-        "installments",
-        "repayments"
+        "date",
+        "method"
       ]
     },
-    "Repayment": {
+    "LoanAgreement": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Repayment",
+      "title": "LoanAgreement",
       "type": "object",
-      "description": "Represents a repayment made on a loan.",
+      "description": "Represents the loan agreement document associated with a borrower.",
       "properties": {
         "id": {
           "type": "string",
-          "description": "Unique identifier for the Repayment entity."
-        },
-        "loanId": {
-          "type": "string",
-          "description": "Reference to Loan. (Relationship: Loan 1:N Repayment)"
-        },
-        "repaymentDate": {
-          "type": "string",
-          "description": "The date the repayment was made.",
-          "format": "date-time"
-        },
-        "amountPaid": {
-          "type": "number",
-          "description": "The amount paid in the repayment."
-        },
-        "methodOfRepayment": {
-          "type": "string",
-          "description": "The method of repayment (e.g., cash, check, online transfer)."
-        }
-      },
-      "required": [
-        "id",
-        "loanId",
-        "repaymentDate",
-        "amountPaid",
-        "methodOfRepayment"
-      ]
-    },
-    "Fee": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Fee",
-      "type": "object",
-      "description": "Represents a fee associated with a loan.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Fee entity."
-        },
-        "loanId": {
-          "type": "string",
-          "description": "Reference to Loan. (Relationship: Loan 1:N Fee)"
-        },
-        "feeName": {
-          "type": "string",
-          "description": "The name of the fee."
-        },
-        "feeAmount": {
-          "type": "number",
-          "description": "The amount of the fee."
-        },
-        "feeType": {
-          "type": "string",
-          "description": "The type of fee (e.g., late fee, origination fee)."
-        },
-        "isGlobal": {
-          "type": "boolean",
-          "description": "Indicates whether the fee is global or individual."
-        }
-      },
-      "required": [
-        "id",
-        "feeName",
-        "feeAmount",
-        "feeType",
-        "isGlobal"
-      ]
-    },
-    "Document": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Document",
-      "type": "object",
-      "description": "Represents a document associated with a borrower or loan.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Document entity."
+          "description": "Unique identifier for the LoanAgreement entity."
         },
         "borrowerId": {
           "type": "string",
-          "description": "Reference to Borrower. (Relationship: Borrower 1:N Document)"
+          "description": "Reference to Borrower. (Relationship: Borrower 1:1 LoanAgreement)"
         },
-        "fileName": {
+        "documentUrl": {
           "type": "string",
-          "description": "The name of the document file."
-        },
-        "fileType": {
-          "type": "string",
-          "description": "The type of the document file (e.g., PDF, JPEG)."
-        },
-        "fileSize": {
-          "type": "number",
-          "description": "The size of the document file in bytes."
+          "description": "URL of the uploaded loan agreement document.",
+          "format": "uri"
         },
         "uploadDate": {
           "type": "string",
-          "description": "The date the document was uploaded.",
+          "description": "The date when the document was uploaded.",
           "format": "date-time"
-        },
-        "fileUrl": {
-          "type": "string",
-          "description": "The URL or path to access the document file.",
-          "format": "uri"
         }
       },
       "required": [
         "id",
         "borrowerId",
-        "fileName",
-        "fileType",
-        "fileSize",
-        "uploadDate",
-        "fileUrl"
+        "documentUrl",
+        "uploadDate"
       ]
     }
   },
@@ -260,73 +129,58 @@
   "firestore": {
     "structure": [
       {
-        "path": "roles_admin/{uid}",
-        "definition": {
-          "entityName": "role",
-          "schema": {
-            "$ref": "#/backend/entities/role"
-          },
-          "description": "Collection to store admin roles. Document existence grants admin access.",
-          "params": [
-            {
-              "name": "uid",
-              "description": "The Firebase Auth UID of the admin user."
-            }
-          ]
-        }
-      },
-      {
-        "path": "roles_editor/{uid}",
-        "definition": {
-          "entityName": "role",
-          "schema": {
-            "$ref": "#/backend/entities/role"
-          },
-          "description": "Collection to store editor roles. Document existence grants editor access.",
-          "params": [
-            {
-              "name": "uid",
-              "description": "The Firebase Auth UID of the editor user."
-            }
-          ]
-        }
-      },
-      {
-        "path": "borrowers/{borrowerId}",
+        "path": "/borrowers/{borrowerId}",
         "definition": {
           "entityName": "Borrower",
           "schema": {
             "$ref": "#/backend/entities/Borrower"
           },
-          "description": "Collection to store borrower information.",
+          "description": "Stores borrower information. Each document represents a single borrower. Includes denormalized 'members' map for authorization independence if roles are used.",
           "params": [
             {
               "name": "borrowerId",
-              "description": "Unique identifier for the borrower."
+              "description": "The unique identifier for the borrower."
             }
           ]
         }
       },
-       {
-        "path": "borrowers/{borrowerId}/debts/{debtId}",
+      {
+        "path": "/borrowers/{borrowerId}/payments/{paymentId}",
         "definition": {
-          "entityName": "Debt",
+          "entityName": "Payment",
           "schema": {
-            "$ref": "#/backend/entities/Debt"
+            "$ref": "#/backend/entities/Payment"
           },
-          "description": "Subcollection to store debts associated with a borrower.",
+          "description": "Stores payment information for each borrower.  A subcollection of the borrowers collection.",
           "params": [
             {
               "name": "borrowerId",
-              "description": "Unique identifier for the borrower."
+              "description": "The unique identifier for the borrower."
             },
             {
-              "name": "debtId",
-              "description": "Unique identifier for the debt."
+              "name": "paymentId",
+              "description": "The unique identifier for the payment."
+            }
+          ]
+        }
+      },
+      {
+        "path": "/loan_agreements/{loanAgreementId}",
+        "definition": {
+          "entityName": "LoanAgreement",
+          "schema": {
+            "$ref": "#/backend/entities/LoanAgreement"
+          },
+          "description": "Stores loan agreements.  There is a 1:1 relation with the Borrower object.",
+          "params": [
+            {
+              "name": "loanAgreementId",
+              "description": "The unique identifier for the loan agreement."
             }
           ]
         }
       }
-    ]
+    ],
+    "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently, prioritizing authorization independence and query performance.  The core entity is the `Borrower`. Each borrower has a `LoanAgreement` which contains the document URL.  Payments are stored as a subcollection for each borrower. This enables efficient querying and management of payments related to a specific borrower, especially when combined with Firestore's indexing capabilities. By storing payment data within subcollections, the design avoids large document sizes and simplifies data retrieval for borrower-specific payment histories.\n\nAuthorization Independence is achieved by ensuring that all necessary authorization data is available within each document. Roles and permissions are not dependent on retrieving parent documents.  Specifically, since there is no user management requirement, all the data is accessible to the application.  If user-based access was required, a `members` map should be added to the Borrower object to define access and roles for each borrower record.\n\nQAPs (Rules Are Not Filters) are supported through structural segregation. Each collection serves a distinct purpose with well-defined security requirements. This prevents the need for complex filtering in security rules, as each collection inherently contains data that adheres to its specific access policies. The segregation of payments into subcollections also allows for efficient `list` operations, as queries can be scoped to a specific borrower's payments without scanning unrelated data."
   }
 }
