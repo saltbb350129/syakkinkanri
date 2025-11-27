@@ -94,4 +94,7 @@ body {
   .btn-gradient:hover {
     @apply from-[#7b4fdf] to-[#a05dc2] shadow-[0_0_20px_rgba(123,79,223,0.5)];
   }
+  .silver-gradient-text {
+    @apply bg-gradient-to-r from-zinc-300 via-zinc-100 to-zinc-300 bg-clip-text text-transparent;
+  }
 }

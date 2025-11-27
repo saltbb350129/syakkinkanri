@@ -17,10 +17,10 @@ export function Logo() {
 
   const [icon, setIcon] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isCheckingAdmin, setIsCheckingAdmin] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
-    // 1. Fetch icon from cache or Firestore on component mount
     const fetchIcon = async () => {
       const cachedIcon = localStorage.getItem('app-icon');
       if (cachedIcon && cachedIcon !== 'null') {
@@ -42,10 +42,14 @@ export function Logo() {
         console.error("Error fetching logo from Firestore:", error);
       }
     };
-
-    // 2. Check if the current user is an admin
+    
+    if (db) fetchIcon();
+  }, [db]);
+  
+  useEffect(() => {
     const checkAdminRole = async () => {
       if (user && db) {
+        setIsCheckingAdmin(true);
         const adminRoleRef = doc(db, 'roles_admin', user.uid);
         try {
           const docSnap = await getDoc(adminRoleRef);
@@ -53,15 +57,20 @@ export function Logo() {
         } catch (error) {
           console.error("Error checking admin role:", error);
           setIsAdmin(false);
+        } finally {
+          setIsCheckingAdmin(false);
         }
-      } else {
+      } else if (!user) {
         setIsAdmin(false);
+        setIsCheckingAdmin(false);
       }
     };
     
-    if (db) fetchIcon();
     if (user && db) checkAdminRole();
-
+    else if (!user && db) { // User might be logged out
+        setIsAdmin(false);
+        setIsCheckingAdmin(false);
+    }
   }, [user, db]);
 
   const handleIconChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -109,12 +118,16 @@ export function Logo() {
             </div>
           )}
         </div>
-        <h1 className="text-xl font-bold gold-gradient-text truncate group-data-[collapsible=icon]:hidden">
+        <h1 className="text-2xl font-bold silver-gradient-text truncate group-data-[collapsible=icon]:hidden">
           借金管理
         </h1>
       </div>
       
-      {isAdmin && (
+      {isCheckingAdmin ? (
+        <div className="w-full pt-2 group-data-[collapsible=icon]:hidden flex justify-center">
+            <Loader2 className="h-4 w-4 animate-spin" />
+        </div>
+      ) : isAdmin && (
         <div className="w-full pt-2 group-data-[collapsible=icon]:hidden">
           <input 
             type="file" 
