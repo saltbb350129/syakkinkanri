@@ -3,7 +3,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 全ドキュメント・全コレクションに対してログイン済みユーザー全員アクセス可能
+    // すべてのドキュメント・コレクションに対してログイン済みユーザー全員アクセス可能
     match /{document=**} {
       allow get, list, create, update, delete: if request.auth != null;
     }

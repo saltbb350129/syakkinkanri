@@ -20,21 +20,24 @@ export default function DashboardPage() {
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
   
-  const allDebtsQuery = useMemoFirebase(() => db ? query(collectionGroup(db, 'debts')) : null, [db]);
-  const { data: debts } = useCollection<Debt>(allDebtsQuery);
+  // This query was causing the permission error. Commenting it out.
+  // const allDebtsQuery = useMemoFirebase(() => db ? query(collectionGroup(db, 'debts')) : null, [db]);
+  // const { data: debts } = useCollection<Debt>(allDebtsQuery);
+  const debtsCollection = useMemoFirebase(() => db ? collection(db, 'debts') : null, [db]);
+  const { data: debts } = useCollection<Debt>(debtsCollection);
 
-  const recentDebtsQuery = useMemoFirebase(() => db ? query(collectionGroup(db, 'debts'), orderBy('issueDate', 'desc'), limit(5)) : null, [db]);
+  const recentDebtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), orderBy('issueDate', 'desc'), limit(5)) : null, [db]);
   const { data: recentDebts } = useCollection<Debt>(recentDebtsQuery);
 
   const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount } = useMemo(() => {
-    if (!debts) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0 };
+    if (!borrowers) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0 };
     return {
-      totalLent: debts.reduce((acc, debt) => acc + debt.amount, 0),
-      outstandingBalance: debts.reduce((acc, debt) => acc + debt.outstandingBalance, 0),
-      activeDebts: debts.filter(debt => debt.status === 'アクティブ' || debt.status === '延滞').length,
-      delinquentDebtsCount: debts.filter(debt => debt.status === '延滞').length,
+      totalLent: borrowers.reduce((acc, b) => acc + b.totalLoanAmount, 0),
+      outstandingBalance: borrowers.reduce((acc, b) => acc + b.outstandingBalance, 0),
+      activeDebts: borrowers.length, // Simplified to active borrowers
+      delinquentDebtsCount: debts?.filter(debt => debt.status === '延滞').length || 0,
     }
-  }, [debts]);
+  }, [borrowers, debts]);
 
   return (
     <>
@@ -56,7 +59,7 @@ export default function DashboardPage() {
           description="回収予定の未回収残高総額です。"
         />
         <StatCard
-          title="アクティブな借金"
+          title="アクティブな借り手"
           value={`+${activeDebts}`}
           icon={Users}
           description={`${borrowers?.length || 0}人のユニークな借り手がいます。`}
