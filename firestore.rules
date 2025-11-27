@@ -11,7 +11,8 @@ service cloud.firestore {
     }
 
     // 全コレクション・全ドキュメント: ログイン済みユーザー全員アクセス可能
-    match /{document=**} {
+    // This rule allows list, get, create, update, delete operations on any collection for any authenticated user.
+    match /{collection}/{docId} {
       allow read, write: if request.auth != null;
     }
   }
