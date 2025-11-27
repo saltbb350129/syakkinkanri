@@ -66,7 +66,7 @@ export function AppSidebar() {
                 >
                   <Link href={item.href}>
                     <item.icon />
-                    <span>{item.label}</span>
+                    <span className="text-lg silver-gradient-text">{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
             </SidebarMenuItem>
@@ -88,7 +88,7 @@ export function AppSidebar() {
                 >
                   <Link href="/borrowers">
                     <Users />
-                    <span>借り手一覧</span>
+                    <span className="text-lg silver-gradient-text">借り手一覧</span>
                   </Link>
                 </SidebarMenuButton>
             </SidebarMenuItem>
@@ -102,7 +102,7 @@ export function AppSidebar() {
                 >
                   <Link href={`/borrowers/${borrower.id}`}>
                     <User />
-                    <span>{borrower.name}</span>
+                    <span className="text-lg silver-gradient-text">{borrower.name}</span>
                   </Link>
                 </SidebarMenuButton>
             </SidebarMenuItem>

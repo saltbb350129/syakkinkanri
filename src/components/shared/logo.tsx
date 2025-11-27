@@ -30,7 +30,7 @@ export default function LogoUploader() {
   return (
     <div className="flex items-center gap-2 p-2">
       <div
-        className="h-10 w-10 rounded-lg bg-gray-200 flex items-center justify-center cursor-pointer overflow-hidden"
+        className="h-10 w-10 rounded-lg flex items-center justify-center cursor-pointer overflow-hidden"
         onClick={handleClick}
       >
         <input
@@ -46,7 +46,7 @@ export default function LogoUploader() {
           <span className="text-xs text-gray-500">ロゴなし</span>
         )}
       </div>
-      <h1 className="text-xl font-bold silver-gradient-text group-data-[collapsible=icon]:hidden">
+      <h1 className="text-2xl font-bold silver-gradient-text group-data-[collapsible=icon]:hidden">
         借金管理
       </h1>
     </div>
