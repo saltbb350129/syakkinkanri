@@ -27,6 +27,7 @@ import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import { Logo } from './logo';
+import LogoTest from './LogoTest';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -52,7 +53,8 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader>
-          <Logo />
+          {/* <Logo /> */}
+          <LogoTest />
       </SidebarHeader>
       <SidebarContent>
         <SidebarMenu>
