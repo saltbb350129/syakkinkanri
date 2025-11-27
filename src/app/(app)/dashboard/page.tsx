@@ -9,7 +9,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit } from 'firebase/firestore';
+import { collection, query, orderBy, limit, collectionGroup } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
 import { useMemo } from 'react';
 
@@ -17,13 +17,13 @@ export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
 
-  const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
+  const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
   
-  const debtsCollection = useMemoFirebase(() => collection(db, 'debts'), [db]);
-  const { data: debts } = useCollection<Debt>(debtsCollection);
+  const allDebtsQuery = useMemoFirebase(() => db ? query(collectionGroup(db, 'debts')) : null, [db]);
+  const { data: debts } = useCollection<Debt>(allDebtsQuery);
 
-  const recentDebtsQuery = useMemoFirebase(() => query(debtsCollection, orderBy('issueDate', 'desc'), limit(5)), [debtsCollection]);
+  const recentDebtsQuery = useMemoFirebase(() => db ? query(collectionGroup(db, 'debts'), orderBy('issueDate', 'desc'), limit(5)) : null, [db]);
   const { data: recentDebts } = useCollection<Debt>(recentDebtsQuery);
 
   const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount } = useMemo(() => {
