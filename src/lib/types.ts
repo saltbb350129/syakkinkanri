@@ -4,18 +4,19 @@ export type Borrower = {
   loanReason: string;
   totalLoanAmount?: number;
   outstandingBalance?: number;
+  createdAt?: any; // Keep this flexible for serverTimestamp
 };
 
 export type Debt = {
   id: string;
   borrowerId: string;
-  borrowerName: string;
+  borrowerName: string; // This is denormalized, which is fine
   amount: number;
   interestRate: number;
-  issueDate: string;
+  issueDate: string; // Should probably be a Date or Timestamp
   status: 'アクティブ' | '完済' | '延滞';
   outstandingBalance: number;
-  dueDate: string;
+  dueDate: string; // Should probably be a Date or Timestamp
   loanReason?: string;
 };
 

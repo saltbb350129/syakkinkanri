@@ -22,9 +22,9 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { useFirestore, useUser } from '@/firebase';
+import { useFirestore } from '@/firebase';
 import { Borrower } from '@/lib/types';
-import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useEffect } from 'react';
 
@@ -78,7 +78,7 @@ export function BorrowerForm({ isOpen, setIsOpen, borrower }: BorrowerFormProps)
         });
       } else {
         // Add new borrower
-        const newBorrower = {
+        const newBorrower: Omit<Borrower, 'id'> = {
             ...values,
             totalLoanAmount: 0,
             outstandingBalance: 0,

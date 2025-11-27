@@ -124,8 +124,8 @@ export default function BorrowerDetailPage() {
                     <CardTitle>借金概要</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                    <p><strong>貸付総額:</strong> {currencyFormatter.format(totalLent)}</p>
-                    <p><strong>未回収残高:</strong> {currencyFormatter.format(outstandingBalance)}</p>
+                    <p><strong>貸付総額:</strong> {currencyFormatter.format(borrower?.totalLoanAmount || 0)}</p>
+                    <p><strong>未回収残高:</strong> {currencyFormatter.format(borrower?.outstandingBalance || 0)}</p>
                     <p><strong>借金件数:</strong> {borrowerDebts?.length ?? 0}</p>
                 </CardContent>
             </Card>
