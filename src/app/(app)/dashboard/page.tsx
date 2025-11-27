@@ -3,14 +3,10 @@
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
-import { delinquencyAlerts } from '@/lib/data';
 import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection, query, orderBy, limit } from 'firebase/firestore';
-import type { Borrower, Debt } from '@/lib/types';
+import { collection } from 'firebase/firestore';
+import type { Borrower } from '@/lib/types';
 import { useMemo } from 'react';
 
 export default function DashboardPage() {
@@ -20,16 +16,12 @@ export default function DashboardPage() {
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
   
-  const recentDebtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), orderBy('issueDate', 'desc'), limit(5)) : null, [db]);
-  const { data: recentDebts } = useCollection<Debt>(recentDebtsQuery);
-
-  const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount } = useMemo(() => {
-    if (!borrowers) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0 };
+  const { totalLent, outstandingBalance, activeDebts } = useMemo(() => {
+    if (!borrowers) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0 };
     return {
       totalLent: borrowers.reduce((acc, b) => acc + b.totalLoanAmount, 0),
       outstandingBalance: borrowers.reduce((acc, b) => acc + b.outstandingBalance, 0),
-      activeDebts: borrowers.length, // Simplified to active borrowers
-      delinquentDebtsCount: 0, // Placeholder, as we are not fetching all debts
+      activeDebts: borrowers.length, 
     }
   }, [borrowers]);
 
@@ -60,7 +52,7 @@ export default function DashboardPage() {
         />
         <StatCard
           title="延滞した借金"
-          value={`+${delinquentDebtsCount}`}
+          value={`+0`}
           icon={AlertCircle}
           description="支払い遅延のある借金です。"
         />
@@ -68,36 +60,6 @@ export default function DashboardPage() {
 
       <div className="grid gap-6 mt-8 lg:grid-cols-3">
         <DelinquencyAnalyzer />
-
-        <Card className="lg:col-span-3">
-          <CardHeader>
-            <CardTitle>最近の借金</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>借り手</TableHead>
-                  <TableHead className="text-right">金額</TableHead>
-                  <TableHead>ステータス</TableHead>
-                  <TableHead>実行日</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {recentDebts?.map((debt) => (
-                  <TableRow key={debt.id}>
-                    <TableCell className="font-medium">{debt.borrowerName}</TableCell>
-                    <TableCell className="text-right">{currencyFormatter.format(debt.amount)}</TableCell>
-                    <TableCell>
-                      <Badge variant={debt.status === '延滞' ? 'destructive' : 'secondary'}>{debt.status}</Badge>
-                    </TableCell>
-                    <TableCell>{debt.issueDate}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
       </div>
     </>
   );
