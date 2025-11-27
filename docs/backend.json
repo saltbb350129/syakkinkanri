@@ -10,49 +10,58 @@
           "type": "string",
           "description": "Unique identifier for the Borrower entity."
         },
-        "firstName": {
+        "name": {
           "type": "string",
-          "description": "The first name of the borrower."
+          "description": "The full name of the borrower."
         },
-        "lastName": {
-          "type": "string",
-          "description": "The last name of the borrower."
+        "totalLoanAmount": {
+          "type": "number",
+          "description": "The total amount of money loaned to the borrower."
         },
-        "contactNumber": {
-          "type": "string",
-          "description": "The contact number of the borrower."
+        "installments": {
+          "type": "number",
+          "description": "The total number of installments for the loan."
         },
-        "email": {
-          "type": "string",
-          "description": "The email address of the borrower.",
-          "format": "email"
+        "outstandingBalance": {
+          "type": "number",
+          "description": "The remaining balance to be paid by the borrower."
         },
-        "loanReason": {
-          "type": "string",
-          "description": "The reason for the loan."
-        },
-        "address": {
-          "type": "string",
-          "description": "The address of the borrower."
-        },
-        "documentIds": {
+        "paymentHistory": {
           "type": "array",
-          "description": "References to Documents associated with the borrower. (Relationship: Borrower 1:N Document)",
+          "description": "An array tracking each payment installment.",
           "items": {
-            "type": "string"
+            "type": "object",
+            "properties": {
+              "amount": {
+                "type": "number",
+                "description": "The amount paid for this installment."
+              },
+              "done": {
+                "type": "boolean",
+                "description": "Whether this installment has been paid."
+              }
+            },
+            "required": ["amount", "done"]
           }
+        },
+        "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The timestamp when the borrower was created."
         }
       },
       "required": [
         "id",
-        "firstName",
-        "lastName",
-        "contactNumber"
+        "name",
+        "totalLoanAmount",
+        "installments",
+        "outstandingBalance",
+        "paymentHistory"
       ]
     },
-    "Loan": {
+    "Debt": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Loan",
+      "title": "Debt",
       "type": "object",
       "description": "Represents a loan issued to a borrower.",
       "properties": {
@@ -64,7 +73,7 @@
           "type": "string",
           "description": "Reference to Borrower. (Relationship: Borrower 1:N Loan)"
         },
-        "amountLent": {
+        "amount": {
           "type": "number",
           "description": "The amount lent to the borrower."
         },
@@ -72,35 +81,51 @@
           "type": "number",
           "description": "The interest rate for the loan."
         },
-        "loanDate": {
+        "issueDate": {
           "type": "string",
           "description": "The date the loan was issued.",
           "format": "date-time"
         },
-        "repaymentSchedule": {
-          "type": "string",
-          "description": "The repayment schedule for the loan (e.g., weekly, monthly)."
+        "status": {
+            "type": "string",
+            "enum": ["アクティブ", "完済", "延滞"]
         },
         "outstandingBalance": {
           "type": "number",
           "description": "The outstanding balance for the loan."
         },
-        "feeIds": {
-          "type": "array",
-          "description": "References to Fees associated with the loan. (Relationship: Loan 1:N Fee)",
-          "items": {
+        "dueDate": {
+            "type": "string",
+            "format": "date-time"
+        },
+        "loanReason": {
             "type": "string"
-          }
+        },
+        "installments": {
+            "type": "number"
+        },
+        "repayments": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "paid": { "type": "boolean" },
+                    "date": { "type": "string", "format": "date-time"}
+                }
+            }
         }
       },
       "required": [
         "id",
         "borrowerId",
-        "amountLent",
+        "amount",
         "interestRate",
-        "loanDate",
-        "repaymentSchedule",
-        "outstandingBalance"
+        "issueDate",
+        "status",
+        "outstandingBalance",
+        "dueDate",
+        "installments",
+        "repayments"
       ]
     },
     "Repayment": {
@@ -282,111 +307,26 @@
           ]
         }
       },
-      {
-        "path": "borrowers/{borrowerId}/loans/{loanId}",
+       {
+        "path": "borrowers/{borrowerId}/debts/{debtId}",
         "definition": {
-          "entityName": "Loan",
+          "entityName": "Debt",
           "schema": {
-            "$ref": "#/backend/entities/Loan"
+            "$ref": "#/backend/entities/Debt"
           },
-          "description": "Subcollection to store loans associated with a borrower. Includes denormalized 'borrowerId' for authorization independence.",
+          "description": "Subcollection to store debts associated with a borrower.",
           "params": [
             {
               "name": "borrowerId",
               "description": "Unique identifier for the borrower."
             },
             {
-              "name": "loanId",
-              "description": "Unique identifier for the loan."
-            }
-          ]
-        }
-      },
-      {
-        "path": "borrowers/{borrowerId}/loans/{loanId}/repayments/{repaymentId}",
-        "definition": {
-          "entityName": "Repayment",
-          "schema": {
-            "$ref": "#/backend/entities/Repayment"
-          },
-          "description": "Subcollection to store repayments associated with a loan. Includes denormalized 'borrowerId' for authorization independence.",
-          "params": [
-            {
-              "name": "borrowerId",
-              "description": "Unique identifier for the borrower."
-            },
-            {
-              "name": "loanId",
-              "description": "Unique identifier for the loan."
-            },
-            {
-              "name": "repaymentId",
-              "description": "Unique identifier for the repayment."
-            }
-          ]
-        }
-      },
-      {
-        "path": "fees/{feeId}",
-        "definition": {
-          "entityName": "Fee",
-          "schema": {
-            "$ref": "#/backend/entities/Fee"
-          },
-          "description": "Collection to store global fees.  Accessible to admins/editors.",
-          "params": [
-            {
-              "name": "feeId",
-              "description": "Unique identifier for the fee."
-            }
-          ]
-        }
-      },
-      {
-        "path": "borrowers/{borrowerId}/loans/{loanId}/fees/{feeId}",
-        "definition": {
-          "entityName": "Fee",
-          "schema": {
-            "$ref": "#/backend/entities/Fee"
-          },
-          "description": "Subcollection to store fees associated with a loan. Includes denormalized 'borrowerId' for authorization independence.",
-          "params": [
-            {
-              "name": "borrowerId",
-              "description": "Unique identifier for the borrower."
-            },
-            {
-              "name": "loanId",
-              "description": "Unique identifier for the loan."
-            },
-            {
-              "name": "feeId",
-              "description": "Unique identifier for the fee."
-            }
-          ]
-        }
-      },
-      {
-        "path": "borrowers/{borrowerId}/documents/{documentId}",
-        "definition": {
-          "entityName": "Document",
-          "schema": {
-            "$ref": "#/backend/entities/Document"
-          },
-          "description": "Subcollection to store documents associated with a borrower. Includes denormalized 'borrowerId' for authorization independence.",
-          "params": [
-            {
-              "name": "borrowerId",
-              "description": "Unique identifier for the borrower."
-            },
-            {
-              "name": "documentId",
-              "description": "Unique identifier for the document."
+              "name": "debtId",
+              "description": "Unique identifier for the debt."
             }
           ]
         }
       }
-    ],
-    "reasoning": "The Firestore data structure is designed to manage borrower, loan, repayment, fee, and document information for the KashiKanri application. It prioritizes authorization independence and supports the core features outlined in the application proposal. The structure uses path-based ownership for borrowers and their associated data (loans, repayments, documents) and segregates data based on access needs.\n\n**Authorization Independence:**\n\n*   For `borrowers/{borrowerId}`, access is controlled by the path. Only authenticated users with appropriate roles (admin/editor) can manage borrowers.\n*   For subcollections under `borrowers/{borrowerId}` (loans, repayments, documents), the `borrowerId` is denormalized into each document. This allows security rules to validate that the current user has access to the parent borrower document without needing to perform a `get()` operation, ensuring authorization independence.\n*   Fees are stored in a global collection (`fees`) or associated with particular loans (`borrowers/{borrowerId}/loans/{loanId}/fees`). For global fees, authorization is role-based. For loan-specific fees, the `loanId` and implicit `borrowerId` (via path) provide the necessary context for authorization.\n\n**Structural Segregation:**\n\n*   `roles_admin/{uid}` and `roles_editor/{uid}` collections are used to manage user roles (admin and editor). The existence of a document in these collections grants the corresponding role.\n*   `borrowers` collection stores borrower information. Each borrower's related data (loans, repayments, documents) is stored in subcollections under the borrower's document.\n*   Fees are segregated into a root collection `fees` when flagged as global (`isGlobal = true`) accessible to admins/editors, or as subcollections of loans, accessible to editors and specific borrowers.\n\n**QAPs (Rules are not Filters):**\n\n*   List operations are secured by the structure. Listing documents in `/borrowers` requires appropriate roles. Listing in a subcollection (e.g., `/borrowers/{borrowerId}/loans`) requires knowing the `borrowerId` and having access to it (either role-based access or path-based ownership).\n\n**Invariants:**\n\n*   Path-based ownership ensures the integrity of borrower-owned data. Each loan, repayment, and document is associated with a specific borrower via the path.\n*   Timestamps (e.g., `uploadDate`, `loanDate`, `repaymentDate`) can be enforced with security rules to ensure they are set upon creation and are immutable."
+    ]
   }
 }

@@ -1,18 +1,17 @@
 'use client';
 
+import { useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { PlusCircle } from 'lucide-react';
+import { PlusCircle, MoreHorizontal } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { MoreHorizontal } from 'lucide-react';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import type { Borrower } from '@/lib/types';
-import { collection, deleteDoc, doc, getDocs, query, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc } from 'firebase/firestore';
 import Link from 'next/link';
-import { BorrowerForm } from '@/components/borrowers/borrower-form';
-import { useState } from 'react';
+import { BorrowerForm } from '@/app/(app)/borrowers/borrower-form';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,21 +26,14 @@ import {
 export default function BorrowersPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
+  const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
   const [dialogState, setDialogState] = useState<{ open: boolean; borrower?: Borrower | null }>({ open: false, borrower: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; borrowerId?: string }>({ open: false });
 
   const handleDelete = async (borrowerId?: string) => {
-    if (!borrowerId) return;
+    if (!borrowerId || !db) return;
 
-    // First, delete all debts associated with the borrower
-    const debtsQuery = query(collection(db, 'debts'), where('borrowerId', '==', borrowerId));
-    const debtSnapshots = await getDocs(debtsQuery);
-    const deletePromises = debtSnapshots.docs.map((debtDoc) => deleteDoc(debtDoc.ref));
-    await Promise.all(deletePromises);
-
-    // Then, delete the borrower
     const borrowerDoc = doc(db, 'borrowers', borrowerId);
     await deleteDoc(borrowerDoc);
 
@@ -94,7 +86,7 @@ export default function BorrowersPage() {
                           借り手を編集
                         </DropdownMenuItem>
                         <DropdownMenuItem asChild>
-                          <Link href={`/borrowers/${borrower.id}`}>借金を見る</Link>
+                          <Link href={`/borrowers/${borrower.id}`}>返済履歴を見る</Link>
                         </DropdownMenuItem>
                         <DropdownMenuItem 
                           className="text-destructive"
@@ -123,7 +115,7 @@ export default function BorrowersPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>本当に削除しますか？</AlertDialogTitle>
             <AlertDialogDescription>
-              この操作は元に戻せません。この借り手を削除すると、関連するすべての借金データも永久に削除されます。
+              この操作は元に戻せません。この借り手に関連するすべてのデータも永久に削除されます。
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

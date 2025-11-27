@@ -1,15 +1,16 @@
+export type Payment = {
+  amount: number;
+  done: boolean;
+};
+
 export type Borrower = {
   id: string;
   name: string;
-  loanReason: string;
   totalLoanAmount: number;
+  installments: number;
   outstandingBalance: number;
+  paymentHistory: Payment[];
   createdAt?: any; 
-};
-
-export type Repayment = {
-    paid: boolean;
-    date?: any; // Optional: To store payment date
 };
 
 export type Debt = {
@@ -24,7 +25,7 @@ export type Debt = {
   dueDate: string; 
   loanReason?: string;
   installments: number; // Number of payments
-  repayments: Repayment[]; // Array to track each payment
+  repayments: { paid: boolean; date?: any }[]; // Array to track each payment
 };
 
 export type DelinquencyAlert = {
