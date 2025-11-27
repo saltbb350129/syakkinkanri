@@ -25,7 +25,7 @@ export function Logo() {
       const cachedIcon = localStorage.getItem('app-icon');
       if (cachedIcon && cachedIcon !== 'null') {
         setIcon(JSON.parse(cachedIcon));
-        return;
+        // No return here, to allow re-fetching in case it changed
       }
       try {
         if (!db) return;
@@ -36,7 +36,10 @@ export function Logo() {
           setIcon(downloadURL);
           localStorage.setItem('app-icon', JSON.stringify(downloadURL));
         } else {
-          localStorage.setItem('app-icon', 'null');
+           if (!cachedIcon || cachedIcon === 'null') {
+             setIcon(null);
+           }
+           localStorage.setItem('app-icon', 'null');
         }
       } catch (error) {
         console.error("Error fetching logo from Firestore:", error);
@@ -60,17 +63,14 @@ export function Logo() {
         } finally {
           setIsCheckingAdmin(false);
         }
-      } else if (!user) {
+      } else if (!user) { // If user is explicitly null (logged out)
         setIsAdmin(false);
         setIsCheckingAdmin(false);
       }
     };
     
-    if (user && db) checkAdminRole();
-    else if (!user && db) { // User might be logged out
-        setIsAdmin(false);
-        setIsCheckingAdmin(false);
-    }
+    if (db) checkAdminRole();
+
   }, [user, db]);
 
   const handleIconChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -103,7 +103,9 @@ export function Logo() {
   };
   
   const handleButtonClick = () => {
-    fileInputRef.current?.click();
+    if (isAdmin && !isUploading) {
+      fileInputRef.current?.click();
+    }
   };
 
   return (
