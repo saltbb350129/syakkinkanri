@@ -98,7 +98,7 @@ export default function BorrowerDetailPage() {
   }
 
   if (!borrower) {
-    return notFound();
+    notFound();
   }
 
   return (

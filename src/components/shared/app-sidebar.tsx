@@ -14,7 +14,6 @@ import {
   LayoutDashboard,
   Landmark,
   AlertTriangle,
-  Settings,
   User,
   LogOut,
   Users,
@@ -32,7 +31,6 @@ const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
   { href: '/debts', icon: Landmark, label: '借金一覧' },
   { href: '/delinquency-alerts', icon: AlertTriangle, label: '延滞アラート' },
-  { href: '/settings', icon: Settings, label: '設定' },
 ];
 
 export function AppSidebar() {
