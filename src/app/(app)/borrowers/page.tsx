@@ -1,131 +1,167 @@
 'use client';
 
-import { useState } from 'react';
-import { PageHeader } from '@/components/shared/page-header';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { PlusCircle, MoreHorizontal } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import type { Borrower } from '@/lib/types';
-import { collection, deleteDoc, doc } from 'firebase/firestore';
+import { useState, useEffect, useMemo } from 'react';
+import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
+import { collection, addDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import Link from 'next/link';
-import { BorrowerForm } from '@/app/(app)/borrowers/borrower-form';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog"
+import type { Borrower, Payment } from '@/lib/types';
+import { PageHeader } from '@/components/shared/page-header';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useToast } from '@/hooks/use-toast';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 
 export default function BorrowersPage() {
-  const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
+  const { toast } = useToast();
+
+  // Firestore data
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
-  const [dialogState, setDialogState] = useState<{ open: boolean; borrower?: Borrower | null }>({ open: false, borrower: null });
-  const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; borrowerId?: string }>({ open: false });
 
-  const handleDelete = async (borrowerId?: string) => {
-    if (!borrowerId || !db) return;
+  // Form state
+  const [name, setName] = useState('');
+  const [totalLoanAmount, setTotalLoanAmount] = useState(0);
+  const [installments, setInstallments] = useState(1);
+  const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
 
-    const borrowerDoc = doc(db, 'borrowers', borrowerId);
-    await deleteDoc(borrowerDoc);
+  useEffect(() => {
+    setPaymentHistory(prev => Array.from({ length: installments }, (_, i) => prev[i] || { amount: 0, done: false }));
+  }, [installments]);
 
-    setDeleteDialogState({ open: false });
+  const updatePayment = (index: number, amount: number) => {
+    const newHistory = [...paymentHistory];
+    newHistory[index].amount = amount;
+    setPaymentHistory(newHistory);
   };
 
+  const togglePaymentDone = (index: number) => {
+    const newHistory = [...paymentHistory];
+    newHistory[index].done = !newHistory[index].done;
+    setPaymentHistory(newHistory);
+  };
+
+  const remainingBalance = useMemo(() => {
+    return paymentHistory.reduce((acc, p) => acc - (p.done ? p.amount : 0), totalLoanAmount);
+  }, [paymentHistory, totalLoanAmount]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!db) return;
+
+    try {
+      await addDoc(collection(db, 'borrowers'), {
+        name,
+        totalLoanAmount,
+        installments,
+        outstandingBalance: remainingBalance,
+        paymentHistory,
+        createdAt: serverTimestamp(),
+      });
+      toast({ title: '成功', description: '新しい借り手を追加しました。' });
+      setName('');
+      setTotalLoanAmount(0);
+      setInstallments(1);
+      setPaymentHistory([]);
+    } catch (err) {
+      console.error(err);
+      toast({ variant: 'destructive', title: 'エラー', description: '借り手の登録に失敗しました。' });
+    }
+  };
+  
+  const togglePaymentDoneForBorrower = async (borrower: Borrower, index: number) => {
+    if (!db) return;
+    const newHistory = [...borrower.paymentHistory];
+    newHistory[index].done = !newHistory[index].done;
+    const remaining = newHistory.reduce((acc, p) => acc - (p.done ? p.amount : 0), borrower.totalLoanAmount);
+    try {
+      await updateDoc(doc(db, "borrowers", borrower.id), {
+        paymentHistory: newHistory,
+        outstandingBalance: remaining
+      });
+       toast({ title: '更新完了', description: `${borrower.name}さんの返済状況を更新しました。` });
+    } catch { 
+        toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。' });
+    }
+  };
+  
+  const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
   return (
     <>
-      <PageHeader
-        title="借り手一覧"
-        description="借り手とその情報を管理します。"
-      >
-        <Button className="btn-gradient" onClick={() => setDialogState({ open: true, borrower: null })}>
-          <PlusCircle className="mr-2 h-4 w-4" />
-          借り手を追加
-        </Button>
-      </PageHeader>
-      <Card>
-        <CardContent className="pt-6">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>名前</TableHead>
-                <TableHead>貸付総額</TableHead>
-                <TableHead className="text-right">未回収残高</TableHead>
-                <TableHead><span className="sr-only">アクション</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {borrowers?.map((borrower) => (
-                <TableRow key={borrower.id}>
-                  <TableCell className="font-medium">{borrower.name}</TableCell>
-                  <TableCell>
-                    {currencyFormatter.format(borrower.totalLoanAmount || 0)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {currencyFormatter.format(borrower.outstandingBalance || 0)}
-                  </TableCell>
-                  <TableCell className="text-right">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="h-8 w-8 p-0">
-                          <span className="sr-only">メニューを開く</span>
-                          <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setDialogState({ open: true, borrower: borrower })}>
-                          借り手を編集
-                        </DropdownMenuItem>
-                        <DropdownMenuItem asChild>
-                          <Link href={`/borrowers/${borrower.id}`}>返済履歴を見る</Link>
-                        </DropdownMenuItem>
-                        <DropdownMenuItem 
-                          className="text-destructive"
-                          onClick={() => setDeleteDialogState({ open: true, borrowerId: borrower.id })}
-                        >
-                          削除
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+      <PageHeader title="借り手の登録と管理" description="新しい借り手を登録し、既存の借り手の返済状況を管理します。" />
       
-      <BorrowerForm
-        isOpen={dialogState.open}
-        setIsOpen={(open) => setDialogState({ ...dialogState, open })}
-        borrower={dialogState.borrower}
-      />
-      
-      <AlertDialog open={deleteDialogState.open} onOpenChange={(open) => setDeleteDialogState({ ...deleteDialogState, open })}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>本当に削除しますか？</AlertDialogTitle>
-            <AlertDialogDescription>
-              この操作は元に戻せません。この借り手に関連するすべてのデータも永久に削除されます。
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>キャンセル</AlertDialogCancel>
-            <AlertDialogAction onClick={() => handleDelete(deleteDialogState.borrowerId)} className={buttonVariants({ variant: "destructive" })}>
-              削除
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <div className="grid gap-8 lg:grid-cols-3">
+        <div className="lg:col-span-1">
+          <Card>
+            <CardHeader>
+              <CardTitle>借入登録</CardTitle>
+              <CardDescription>新しい借り手の情報を入力してください。</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleSubmit} className="space-y-4">
+                <Input type="text" placeholder="借入者名" value={name} onChange={e => setName(e.target.value)} required />
+                <Input type="number" placeholder="借入総額" value={totalLoanAmount} onChange={e => setTotalLoanAmount(Number(e.target.value))} required />
+                <Input type="number" placeholder="返済回数" value={installments} onChange={e => setInstallments(Number(e.target.value))} min={1} required />
+
+                <div>
+                  <h4 className="font-semibold text-sm mb-2">返済履歴（各回社長指定）</h4>
+                  <div className="space-y-3 max-h-48 overflow-y-auto pr-2">
+                    {paymentHistory.map((p, i) => (
+                      <div key={i} className="flex items-center space-x-2">
+                        <span className="text-sm w-12">{i + 1}回目:</span>
+                        <Input type="number" placeholder="支払額" value={p.amount} onChange={e => updatePayment(i, Number(e.target.value))} className="h-8 w-28" />
+                        <label className="flex items-center space-x-2 text-sm">
+                          <Checkbox checked={p.done} onCheckedChange={() => togglePaymentDone(i)} />
+                          <span>完了</span>
+                        </label>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="font-bold pt-2">残高: {currencyFormatter.format(remainingBalance)}</div>
+                <Button type="submit" className="w-full btn-gradient">登録</Button>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-2">
+           <Card>
+             <CardHeader>
+                <CardTitle>借入管理</CardTitle>
+                <CardDescription>既存の借り手の一覧と返済状況です。</CardDescription>
+             </CardHeader>
+             <CardContent>
+                <Table>
+                    <TableHeader>
+                        <TableRow>
+                            <TableHead>名前</TableHead>
+                            <TableHead>借入総額</TableHead>
+                            <TableHead className="text-right">残高</TableHead>
+                        </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                        {borrowers?.map(b => (
+                            <TableRow key={b.id}>
+                                <TableCell className="font-medium">
+                                    <Link href={`/borrowers/${b.id}`} className="underline hover:text-primary">
+                                        {b.name}
+                                    </Link>
+                                </TableCell>
+                                <TableCell>{currencyFormatter.format(b.totalLoanAmount)}</TableCell>
+                                <TableCell className="text-right">{currencyFormatter.format(b.outstandingBalance)}</TableCell>
+                            </TableRow>
+                        ))}
+                    </TableBody>
+                </Table>
+             </CardContent>
+           </Card>
+        </div>
+      </div>
     </>
   );
 }
