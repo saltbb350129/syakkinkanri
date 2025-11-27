@@ -22,12 +22,12 @@ import {
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { collection, doc, getDoc } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import { useEffect, useState } from 'react';
-import Image from 'next/image';
+import { Logo } from './logo';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -41,9 +41,34 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
+  const [icon, setIcon] = useState<string | null>(null);
+  
+  useEffect(() => {
+    async function fetchIcon() {
+      // 1. Check localStorage first
+      const cachedIcon = localStorage.getItem('app-icon');
+      if (cachedIcon && cachedIcon !== 'null') {
+        setIcon(JSON.parse(cachedIcon));
+        return;
+      }
 
-  // Hardcoded public URL for the logo
-  const logoUrl = "https://firebasestorage.googleapis.com/v0/b/w-yachin-kanban.appspot.com/o/logos%2Fapp-logo.png?alt=media";
+      // 2. Fetch from Firestore
+      try {
+        const settingsDocRef = doc(db, 'settings', 'logo');
+        const docSnap = await getDoc(settingsDocRef);
+        if (docSnap.exists()) {
+          const downloadURL = docSnap.data().url;
+          setIcon(downloadURL);
+          localStorage.setItem('app-icon', JSON.stringify(downloadURL));
+        }
+      } catch (error) {
+        console.error("Error fetching logo from Firestore:", error);
+      }
+    }
+
+    if(db) fetchIcon();
+  }, [db]);
+
 
   const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -56,23 +81,7 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader className="items-center justify-center text-center">
-        <div className="flex items-center justify-center rounded-md size-8 group-data-[collapsible=icon]:size-6 transition-all">
-          {logoUrl ? (
-            // Using a standard img tag for simplicity and reliability
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              id="logo-icon"
-              src={logoUrl}
-              alt="アプリロゴ"
-              className="rounded-md object-cover w-full h-full"
-            />
-          ) : (
-            <div className="bg-muted rounded-md w-full h-full" />
-          )}
-        </div>
-        <h1 className="font-semibold text-lg text-primary group-data-[collapsible=icon]:hidden">
-          借金管理
-        </h1>
+        <Logo icon={icon} setIcon={setIcon} />
       </SidebarHeader>
       <SidebarContent>
         <SidebarMenu>

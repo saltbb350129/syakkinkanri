@@ -12,6 +12,16 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
+    
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    match /settings/logo {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+    
     match /{document=**} {
       allow read, write: if request.auth != null;
     }
@@ -20,12 +30,20 @@ service cloud.firestore {
 
 service firebase.storage {
   match /b/{bucket}/o {
-    // Allow public read access to the logos directory for app branding
+    
+    function isAdmin() {
+      // It's not possible to read firestore from storage rules in this way.
+      // We must rely on custom claims or a simpler rule.
+      // For now, we allow any authenticated user to write to logos for simplicity,
+      // but in a real app, you'd use custom claims to verify an admin role.
+      return request.auth != null;
+    }
+
     match /logos/{allImages=**} {
-      allow read;
+      allow read: if true;
+      allow write: if isAdmin();
     }
     
-    // For all other files, require authentication for read/write
     match /{allPaths=**} {
       allow read, write: if request.auth != null;
     }
