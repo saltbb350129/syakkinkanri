@@ -7,21 +7,43 @@ import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'fire
 import { doc, setDoc, getDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { initializeFirebase } from '@/firebase';
+import { Button } from '@/components/ui/button';
 
-interface LogoProps {
-  icon: string | null;
-  setIcon: (icon: string | null) => void;
-}
-
-export function Logo({ icon, setIcon }: LogoProps) {
+export function Logo() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const { user } = useUser();
   const db = useFirestore();
   const { toast } = useToast();
-  const [isUploading, setIsUploading] = useState(false);
+
+  const [icon, setIcon] = useState<string | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
+    // 1. Fetch icon from cache or Firestore on component mount
+    const fetchIcon = async () => {
+      const cachedIcon = localStorage.getItem('app-icon');
+      if (cachedIcon && cachedIcon !== 'null') {
+        setIcon(JSON.parse(cachedIcon));
+        return;
+      }
+      try {
+        if (!db) return;
+        const settingsDocRef = doc(db, 'settings', 'logo');
+        const docSnap = await getDoc(settingsDocRef);
+        if (docSnap.exists()) {
+          const downloadURL = docSnap.data().url;
+          setIcon(downloadURL);
+          localStorage.setItem('app-icon', JSON.stringify(downloadURL));
+        } else {
+          localStorage.setItem('app-icon', 'null');
+        }
+      } catch (error) {
+        console.error("Error fetching logo from Firestore:", error);
+      }
+    };
+
+    // 2. Check if the current user is an admin
     const checkAdminRole = async () => {
       if (user && db) {
         const adminRoleRef = doc(db, 'roles_admin', user.uid);
@@ -36,7 +58,10 @@ export function Logo({ icon, setIcon }: LogoProps) {
         setIsAdmin(false);
       }
     };
-    checkAdminRole();
+    
+    if (db) fetchIcon();
+    if (user && db) checkAdminRole();
+
   }, [user, db]);
 
   const handleIconChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -67,47 +92,54 @@ export function Logo({ icon, setIcon }: LogoProps) {
       }
     }
   };
-
-  const handleIconClick = () => {
-    if (!isAdmin || isUploading) return;
+  
+  const handleButtonClick = () => {
     fileInputRef.current?.click();
   };
 
   return (
-    <div className="flex items-center justify-center gap-2 p-2 w-full">
-      <div
-        className="relative group size-8 rounded-md flex items-center justify-center transition-all group-data-[collapsible=icon]:size-6 shrink-0"
-        onClick={isAdmin ? handleIconClick : undefined}
-        style={{ cursor: isAdmin ? 'pointer' : 'default' }}
-      >
-        <input 
-          type="file" 
-          ref={fileInputRef}
-          className="hidden" 
-          onChange={handleIconChange}
-          accept="image/*"
-          disabled={!isAdmin || isUploading}
-        />
-        {icon ? (
-          <Image src={icon} alt="アプリロゴ" layout="fill" className="rounded-md object-cover" />
-        ) : (
-          <div className="bg-muted rounded-md w-full h-full flex items-center justify-center">
-            <Building className="text-muted-foreground" />
-          </div>
-        )}
-        {isAdmin && (
-          <div className="absolute inset-0 bg-black/50 rounded-md flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
-            {isUploading ? (
-              <Loader2 className="h-4 w-4 text-white animate-spin" />
-            ) : (
-              <ImageUp className="h-4 w-4 text-white" />
-            )}
-          </div>
-        )}
+    <div className="flex flex-col items-center gap-2 p-2 w-full">
+      <div className="flex items-center justify-center gap-2 w-full">
+        <div className="relative group size-8 rounded-md flex items-center justify-center shrink-0">
+          {icon ? (
+            <Image src={icon} alt="アプリロゴ" layout="fill" className="rounded-md object-cover" />
+          ) : (
+            <div className="bg-muted rounded-md w-full h-full flex items-center justify-center">
+              <Building className="text-muted-foreground" />
+            </div>
+          )}
+        </div>
+        <h1 className="text-xl font-bold gold-gradient-text truncate group-data-[collapsible=icon]:hidden">
+          借金管理
+        </h1>
       </div>
-      <h1 className="text-xl font-bold gold-gradient-text truncate group-data-[collapsible=icon]:hidden">
-        借金管理
-      </h1>
+      
+      {isAdmin && (
+        <div className="w-full pt-2 group-data-[collapsible=icon]:hidden">
+          <input 
+            type="file" 
+            ref={fileInputRef}
+            className="hidden" 
+            onChange={handleIconChange}
+            accept="image/*"
+            disabled={isUploading}
+          />
+          <Button 
+            variant="outline" 
+            size="sm" 
+            className="w-full"
+            onClick={handleButtonClick}
+            disabled={isUploading}
+          >
+            {isUploading ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <ImageUp className="mr-2 h-4 w-4" />
+            )}
+            ロゴを更新
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

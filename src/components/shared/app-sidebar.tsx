@@ -26,7 +26,6 @@ import { collection, doc, getDoc } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
-import { useEffect, useState } from 'react';
 import { Logo } from './logo';
 
 const navItems = [
@@ -41,37 +40,6 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
-  const [icon, setIcon] = useState<string | null>(null);
-  
-  useEffect(() => {
-    async function fetchIcon() {
-      // 1. Check localStorage first
-      const cachedIcon = localStorage.getItem('app-icon');
-      if (cachedIcon && cachedIcon !== 'null') {
-        setIcon(JSON.parse(cachedIcon));
-        return;
-      }
-
-      // 2. Fetch from Firestore
-      try {
-        if (!db) return;
-        const settingsDocRef = doc(db, 'settings', 'logo');
-        const docSnap = await getDoc(settingsDocRef);
-        if (docSnap.exists()) {
-          const downloadURL = docSnap.data().url;
-          setIcon(downloadURL);
-          localStorage.setItem('app-icon', JSON.stringify(downloadURL));
-        } else {
-          localStorage.setItem('app-icon', 'null'); // Cache that it does not exist
-        }
-      } catch (error) {
-        console.error("Error fetching logo from Firestore:", error);
-      }
-    }
-
-    if(db) fetchIcon();
-  }, [db]);
-
 
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -84,7 +52,7 @@ export function AppSidebar() {
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader>
-          <Logo icon={icon} setIcon={setIcon} />
+          <Logo />
       </SidebarHeader>
       <SidebarContent>
         <SidebarMenu>
