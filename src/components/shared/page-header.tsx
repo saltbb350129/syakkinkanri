@@ -13,7 +13,7 @@ export const PageHeader: FC<PageHeaderProps> = ({ title, description, children }
     <div className="mb-8">
       <div className="flex justify-between items-start mb-2">
         <div>
-          <h1 className="text-3xl font-bold tracking-tight">{title}</h1>
+          <h1 className="text-3xl font-bold tracking-tight bg-gradient-to-r from-gray-300 via-gray-500 to-gray-700 bg-clip-text text-transparent">{title}</h1>
           {isStringDescription ? (
             <p className="text-muted-foreground mt-1">{description}</p>
           ) : (
