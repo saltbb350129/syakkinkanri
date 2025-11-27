@@ -1,5 +1,6 @@
 'use client';
 import React, { useRef, useState } from 'react';
+import Image from 'next/image';
 
 export default function LogoTest() {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -18,9 +19,10 @@ export default function LogoTest() {
   };
 
   return (
-    <div className="p-4">
+    <div className="flex items-center gap-2 p-2">
+      {/* ロゴ部分 */}
       <div
-        className="h-16 w-16 bg-gray-200 flex items-center justify-center cursor-pointer"
+        className="h-10 w-10 rounded-lg bg-gray-200 flex items-center justify-center cursor-pointer overflow-hidden"
         onClick={handleClick}
       >
         <input
@@ -31,11 +33,22 @@ export default function LogoTest() {
           onChange={handleChange}
         />
         {preview ? (
-          <img src={preview} alt="preview" className="h-full w-full object-cover rounded" />
+          <Image
+            src={preview}
+            alt="preview"
+            width={40}
+            height={40}
+            className="object-cover rounded-lg"
+          />
         ) : (
           <span className="text-xs text-gray-500">ロゴなし</span>
         )}
       </div>
+
+      {/* タイトル部分 */}
+      <h1 className="text-xl font-bold silver-gradient-text group-data-[collapsible=icon]:hidden">
+        家賃・看板管理
+      </h1>
     </div>
   );
 }
