@@ -3,14 +3,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ロゴ: 閲覧はログインユーザー全員、書き込み・削除は管理者のみ
-    match /settings/logo {
-      allow read: if request.auth != null;
-      allow write, delete: if request.auth != null
-                           && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2"; // ←管理者 UID
-    }
-
-    // 全コレクション・全ドキュメント: ログイン済みユーザー全員アクセス可能
+    // すべてのコレクション・ドキュメントに対してログイン済みユーザー全員アクセス可能
     match /{document=**} {
       allow read, write: if request.auth != null;
     }
