@@ -2,30 +2,29 @@ export type Borrower = {
   id: string;
   name: string;
   loanReason: string;
-  totalLoanAmount?: number;
-  outstandingBalance?: number;
-  createdAt?: any; // Keep this flexible for serverTimestamp
+  totalLoanAmount: number;
+  outstandingBalance: number;
+  createdAt?: any; 
+};
+
+export type Repayment = {
+    paid: boolean;
+    date?: any; // Optional: To store payment date
 };
 
 export type Debt = {
   id: string;
   borrowerId: string;
-  borrowerName: string; // This is denormalized, which is fine
+  borrowerName: string; 
   amount: number;
   interestRate: number;
-  issueDate: string; // Should probably be a Date or Timestamp
+  issueDate: string; 
   status: 'アクティブ' | '完済' | '延滞';
   outstandingBalance: number;
-  dueDate: string; // Should probably be a Date or Timestamp
+  dueDate: string; 
   loanReason?: string;
-};
-
-export type Repayment = {
-  id: string;
-  loanId: string;
-  amount: number;
-  date: string;
-  method: '銀行振込' | '現金' | 'その他';
+  installments: number; // Number of payments
+  repayments: Repayment[]; // Array to track each payment
 };
 
 export type DelinquencyAlert = {

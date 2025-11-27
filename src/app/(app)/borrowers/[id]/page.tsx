@@ -5,19 +5,22 @@ import { notFound, useParams } from 'next/navigation';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { useMemo, useState } from 'react';
-import { doc, collection, query, where } from 'firebase/firestore';
+import { doc, collection, query, where, updateDoc } from 'firebase/firestore';
 import { useFirestore, useDoc, useCollection, useMemoFirebase } from '@/firebase';
-import { Borrower, Debt } from '@/lib/types';
+import { Borrower, Debt, Repayment } from '@/lib/types';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Pencil } from 'lucide-react';
 import { BorrowerForm } from '@/components/borrowers/borrower-form';
+import { Checkbox } from '@/components/ui/checkbox';
+import { useToast } from '@/hooks/use-toast';
 
 export default function BorrowerDetailPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const params = useParams();
   const id = params.id as string;
   const db = useFirestore();
+  const { toast } = useToast();
 
   const borrowerRef = useMemoFirebase(() => doc(db, 'borrowers', id), [db, id]);
   const { data: borrower, isLoading: borrowerLoading } = useDoc<Borrower>(borrowerRef);
@@ -27,13 +30,43 @@ export default function BorrowerDetailPage() {
   
   const [isFormOpen, setIsFormOpen] = useState(false);
 
+  const handleRepaymentCheck = async (debt: Debt, installmentIndex: number, isChecked: boolean) => {
+    const debtRef = doc(db, 'debts', debt.id);
+    const newRepayments = [...(debt.repayments || Array(debt.installments).fill({ paid: false }))];
+    
+    newRepayments[installmentIndex] = { ...newRepayments[installmentIndex], paid: isChecked };
+
+    const paidCount = newRepayments.filter(r => r.paid).length;
+    const installmentAmount = debt.amount / debt.installments;
+    const newOutstandingBalance = debt.amount - (paidCount * installmentAmount);
+    
+    const newStatus = newOutstandingBalance <= 0 ? '完済' : debt.status === '完済' ? 'アクティブ' : debt.status;
+
+    try {
+      await updateDoc(debtRef, { 
+        repayments: newRepayments,
+        outstandingBalance: newOutstandingBalance,
+        status: newStatus,
+      });
+      toast({
+        title: '成功',
+        description: `返済状況を更新しました。`,
+      });
+    } catch (error) {
+      console.error("Failed to update repayment status:", error);
+      toast({
+        variant: "destructive",
+        title: 'エラー',
+        description: '返済状況の更新に失敗しました。',
+      });
+    }
+  };
+
+
   if (!borrower && !borrowerLoading) {
     notFound();
   }
-
-  const totalLent = useMemo(() => borrowerDebts?.reduce((acc, debt) => acc + debt.amount, 0) ?? 0, [borrowerDebts]);
-  const outstandingBalance = useMemo(() => borrowerDebts?.reduce((acc, debt) => acc + debt.outstandingBalance, 0) ?? 0, [borrowerDebts]);
-
+  
   if (borrowerLoading || debtsLoading) {
     return (
         <>
@@ -130,42 +163,52 @@ export default function BorrowerDetailPage() {
                 </CardContent>
             </Card>
         </div>
-        <Card>
-          <CardHeader>
-            <CardTitle>借金一覧</CardTitle>
-            <CardDescription>この借り手に関連するすべての借金</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>借金ID</TableHead>
-                  <TableHead>金額</TableHead>
-                  <TableHead>未回収残高</TableHead>
-                  <TableHead>ステータス</TableHead>
-                  <TableHead>期日</TableHead>
-                  <TableHead>理由</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {borrowerDebts?.map((debt) => (
-                  <TableRow key={debt.id}>
-                    <TableCell>{debt.id}</TableCell>
-                    <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
-                    <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
-                    <TableCell>
-                      <Badge variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}>
+        
+        {borrowerDebts?.map((debt) => {
+            const repayments = debt.repayments || Array(debt.installments).fill({ paid: false });
+            return (
+            <Card key={debt.id}>
+              <CardHeader>
+                <CardTitle>借金: {debt.id}</CardTitle>
+                <CardDescription>
+                  {currencyFormatter.format(debt.amount)} @ {debt.interestRate}% for {debt.loanReason}
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <div className='flex justify-between items-center mb-4'>
+                    <div>
+                        <p><strong>未回収残高:</strong> {currencyFormatter.format(debt.outstandingBalance)}</p>
+                        <p><strong>ステータス:</strong> <Badge variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}>
                         {debt.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{debt.dueDate}</TableCell>
-                    <TableCell>{debt.loanReason}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </CardContent>
-        </Card>
+                      </Badge></p>
+                    </div>
+                </div>
+
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>回数</TableHead>
+                      <TableHead>返済状況</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {repayments.map((repayment, index) => (
+                      <TableRow key={index}>
+                        <TableCell>第 {index + 1} / {debt.installments} 回</TableCell>
+                        <TableCell>
+                          <Checkbox
+                            checked={repayment.paid}
+                            onCheckedChange={(checked) => handleRepaymentCheck(debt, index, !!checked)}
+                          />
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </CardContent>
+            </Card>
+            )
+        })}
       </div>
 
       {borrower && (
