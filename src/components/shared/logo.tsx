@@ -46,7 +46,7 @@ export default function LogoUploader() {
           <span className="text-xs text-gray-500">ロゴなし</span>
         )}
       </div>
-      <h1 className="text-2xl font-bold silver-gradient-text group-data-[collapsible=icon]:hidden">
+      <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-300 via-gray-500 to-gray-700 bg-clip-text text-transparent group-data-[collapsible=icon]:hidden">
         借金管理
       </h1>
     </div>
