@@ -13,6 +13,16 @@ service cloud.firestore {
                                     && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
+    // ===== Debts =====
+    match /debts/{debtId} {
+      // 読み込みは認証済み全員
+      allow read: if request.auth != null;
+      
+      // 書き込みは roles_admin に UID が存在する場合のみ
+      allow create, update, delete: if request.auth != null
+                                    && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
     // ===== Roles Admin =====
     match /roles_admin/{uid} {
       allow read: if request.auth != null; // 読み込みのみOK
@@ -23,13 +33,6 @@ service cloud.firestore {
     match /roles_editor/{uid} {
       allow read: if request.auth != null;  // 読み込みのみOK
       allow write: if false;                 // 書き込み禁止
-    }
-
-    // ===== Payment Records（例）=====
-    match /paymentRecords/{recordId} {
-      allow read: if request.auth != null; 
-      allow write: if request.auth != null
-                    && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
     // ===== Default: その他は完全禁止 =====
