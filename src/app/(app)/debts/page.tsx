@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, MoreHorizontal } from 'lucide-react';
@@ -41,13 +41,13 @@ export default function DebtsPage() {
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: Debt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debtId?: string }>({ open: false });
   
-  const handleDelete = async (debtId?: string) => {
+  const handleDelete = useCallback(async (debtId?: string) => {
     if (!debtId || !db) return;
 
     const debtDoc = doc(db, 'debts', debtId);
     await deleteDoc(debtDoc);
     setDeleteDialogState({ open: false });
-  };
+  }, [db]);
   
   const openEditDialog = (e: React.MouseEvent, debt: Debt) => {
     e.stopPropagation(); // Prevent row click from firing
