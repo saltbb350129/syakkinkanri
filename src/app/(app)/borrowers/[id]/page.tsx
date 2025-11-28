@@ -1,19 +1,17 @@
 'use client';
 
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
 import { useParams, notFound, useRouter } from 'next/navigation';
-import type { Borrower, Payment } from '@/lib/types';
-import { useForm, zodResolver, z } from '@/lib/forms';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Borrower, Payment } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Edit, Trash2 } from 'lucide-react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -24,6 +22,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { Edit, Trash2 } from 'lucide-react';
+import { useForm, zodResolver, z } from '@/lib/forms';
 import {
   Dialog,
   DialogContent,
@@ -48,7 +48,6 @@ const formSchema = z.object({
   installments: z.coerce.number().int().min(1, '返済回数は1以上である必要があります。'),
 });
 
-
 export default function BorrowerDetailPage() {
   const params = useParams();
   const id = params.id as string;
@@ -58,7 +57,7 @@ export default function BorrowerDetailPage() {
 
   const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
-  
+
   const docRef = useMemoFirebase(() => db && id ? doc(db, 'borrowers', id) : null, [db, id]);
   const { data: borrower, isLoading, error } = useDoc<Borrower>(docRef);
 
@@ -66,8 +65,13 @@ export default function BorrowerDetailPage() {
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
+    defaultValues: {
+        name: '',
+        totalLoanAmount: 0,
+        installments: 1,
+    }
   });
-  
+
   useEffect(() => {
     if (borrower) {
       setPaymentHistory(borrower.paymentHistory);
@@ -78,60 +82,52 @@ export default function BorrowerDetailPage() {
       });
     }
   }, [borrower, form]);
-  
+
   const outstandingBalance = useMemo(() => {
     if (!borrower) return 0;
-    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
+    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + (p.amount || 0), 0);
     return borrower.totalLoanAmount - paidAmount;
   }, [borrower, paymentHistory]);
 
+  const togglePayment = async (index: number) => {
+    if (!borrower || !docRef) return;
+    const updated = [...paymentHistory];
+    updated[index].done = !updated[index].done;
 
-  const togglePaymentDone = async (index: number) => {
-    if (!borrower || !db || !docRef) return;
-    
-    const newHistory = [...paymentHistory];
-    newHistory[index].done = !newHistory[index].done;
-    setPaymentHistory(newHistory);
-    
-    const paidAmount = newHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
-    const newOutstandingBalance = borrower.totalLoanAmount - paidAmount;
+    const newOutstandingBalance = updated.filter(p => !p.done).reduce((acc, p) => acc + (p.amount || 0), 0);
     
     try {
         await updateDoc(docRef, {
-          paymentHistory: newHistory,
-          outstandingBalance: newOutstandingBalance
+          paymentHistory: updated,
+          outstandingBalance: newOutstandingBalance,
         });
-      toast({ title: '更新完了', description: `${borrower.name}さんの返済状況を更新しました。` });
-    } catch {
-      toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。' });
-      // Revert local state on failure
-      const revertedHistory = [...paymentHistory];
-      revertedHistory[index].done = !revertedHistory[index].done;
-      setPaymentHistory(revertedHistory);
+        setPaymentHistory(updated); // Update local state on success
+        toast({ title: '更新しました' });
+    } catch(e) {
+        toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。'});
     }
   };
 
   const handleUpdate = async (values: z.infer<typeof formSchema>) => {
-    if (!borrower || !docRef) return;
-
+    if (!docRef) return;
     try {
-      await updateDoc(docRef, values);
-      toast({ title: '更新完了', description: '借り手情報を更新しました。'});
-      setIsEditDialogOpen(false);
+        await updateDoc(docRef, values);
+        toast({ title: '借り手情報を更新しました。'});
+        setIsEditDialogOpen(false);
     } catch(e) {
-      toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。' });
+        toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。'});
     }
   };
 
   const handleDelete = async () => {
     if (!docRef) return;
     try {
-      await deleteDoc(docRef);
-      toast({ title: '削除完了', description: '借り手情報を削除しました。' });
-      router.push('/borrowers');
-    } catch (e) {
-      toast({ variant: 'destructive', title: 'エラー', description: '削除に失敗しました。' });
-      setIsDeleteDialogOpen(false);
+        await deleteDoc(docRef);
+        toast({ title: '削除しました' });
+        router.push('/borrowers');
+    } catch(e) {
+        toast({ variant: 'destructive', title: 'エラー', description: '削除に失敗しました。'});
+        setIsDeleteDialogOpen(false);
     }
   };
   
@@ -144,38 +140,13 @@ export default function BorrowerDetailPage() {
                 title={<Skeleton className="h-8 w-48" />}
                 description={<div className="h-4 w-24 mt-1"><Skeleton className="h-full w-full" /></div>}
             />
-            <Card>
-              <CardHeader>
-                <CardTitle><Skeleton className="h-6 w-32" /></CardTitle>
-              </CardHeader>
-              <CardContent>
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>回数</TableHead>
-                      <TableHead>支払額</TableHead>
-                      <TableHead>完了</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {[...Array(3)].map((_, i) => (
-                        <TableRow key={i}>
-                            <TableCell><Skeleton className="h-4 w-12" /></TableCell>
-                            <TableCell><Skeleton className="h-4 w-24" /></TableCell>
-                            <TableCell><Skeleton className="h-5 w-5" /></TableCell>
-                        </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </CardContent>
-            </Card>
         </>
     )
   }
 
   if (error || !borrower) {
     notFound();
-    return null;
+    return null; // Keep this to prevent rendering before notFound() fully redirects
   }
 
   return (
@@ -195,6 +166,7 @@ export default function BorrowerDetailPage() {
             </Button>
         </div>
       </PageHeader>
+
       <Card>
         <CardHeader>
           <CardTitle>返済履歴</CardTitle>
@@ -207,7 +179,7 @@ export default function BorrowerDetailPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>回数</TableHead>
-                <TableHead>支払額</TableHead>
+                <TableHead>金額</TableHead>
                 <TableHead>完了</TableHead>
               </TableRow>
             </TableHeader>
@@ -219,8 +191,7 @@ export default function BorrowerDetailPage() {
                   <TableCell>
                     <Checkbox
                       checked={p.done}
-                      onCheckedChange={() => togglePaymentDone(i)}
-                      className="h-5 w-5"
+                      onCheckedChange={() => togglePayment(i)}
                     />
                   </TableCell>
                 </TableRow>
