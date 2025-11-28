@@ -4,7 +4,7 @@ export type Payment = {
 };
 
 export type Borrower = {
-  id: string;
+  id?: string;
   name: string;
   totalLoanAmount: number;
   installments: number;
