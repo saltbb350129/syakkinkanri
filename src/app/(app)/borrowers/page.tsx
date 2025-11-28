@@ -211,7 +211,7 @@ export default function BorrowersPage() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {borrowers?.map((b) => (
+                  {borrowers.map((b) => (
                     <TableRow key={b.id}>
                       <TableCell className="font-medium">
                         <Link href={`/borrowers/${b.id}`} className="underline hover:text-primary">
@@ -253,5 +253,3 @@ export default function BorrowersPage() {
     </>
   );
 }
-
-    
