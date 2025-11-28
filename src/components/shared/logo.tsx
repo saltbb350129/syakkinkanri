@@ -36,7 +36,7 @@ export default function Logo() {
   return (
     <div className="flex items-center gap-2 p-2">
       <div
-        className="group relative h-10 w-10 rounded-lg bg-gray-200 flex items-center justify-center cursor-pointer overflow-hidden border-2 border-dashed"
+        className="group relative h-10 w-10 rounded-lg flex items-center justify-center cursor-pointer overflow-hidden border-2 border-dashed"
         onClick={handleClick}
       >
         <input
@@ -48,9 +48,7 @@ export default function Logo() {
         />
         {iconUrl ? (
           <img src={iconUrl} alt="App Logo" className="h-full w-full object-cover rounded-lg" />
-        ) : (
-          <span className="text-xs text-muted-foreground text-center">ロゴ</span>
-        )}
+        ) : null}
       </div>
       <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-300 via-gray-500 to-gray-700 bg-clip-text text-transparent group-data-[collapsible=icon]:hidden">
         借金管理
