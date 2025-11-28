@@ -27,7 +27,7 @@ import { Button } from '../ui/button';
 import Logo from './logo';
 import { collection } from 'firebase/firestore';
 import type { Borrower } from '@/lib/types';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Query } from 'firebase/firestore';
 
 const navItems = [
@@ -42,14 +42,7 @@ export function AppSidebar() {
   const db = useFirestore();
   const router = useRouter();
 
-  const [borrowersQuery, setBorrowersQuery] = useState<Query | null>(null);
-
-  useEffect(() => {
-    if (db) {
-      setBorrowersQuery(collection(db, 'borrowers'));
-    }
-  }, [db]);
-
+  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersQuery);
 
   const handleLogout = async () => {

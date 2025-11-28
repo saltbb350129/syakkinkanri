@@ -32,22 +32,15 @@ export default function BorrowerDetailPage() {
   const db = useFirestore();
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
-  // State for Firestore queries
-  const [borrowerDocRef, setBorrowerDocRef] = useState<any>(null);
-  const [debtsQuery, setDebtsQuery] = useState<Query | null>(null);
-  const [allBorrowersQuery, setAllBorrowersQuery] = useState<Query | null>(null);
-
   // Dialog states
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: (Partial<Debt> & { borrowerId: string }) | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
 
-  useEffect(() => {
-    if (db && borrowerId) {
-      setBorrowerDocRef(doc(db, 'borrowers', borrowerId as string));
-      setDebtsQuery(collection(db, 'borrowers', borrowerId as string, 'debts'));
-      setAllBorrowersQuery(collection(db, 'borrowers')); // For the DebtForm
-    }
-  }, [db, borrowerId]);
+  // Memoized Firestore references to prevent re-renders
+  const borrowerDocRef = useMemo(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
+  const debtsQuery = useMemo(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId]);
+  const allBorrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+
 
   // Firestore data hooks
   const { data: borrower, isLoading: borrowerLoading } = useDoc<Borrower>(borrowerDocRef);

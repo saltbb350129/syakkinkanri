@@ -12,15 +12,8 @@ import { useMemo, useState, useEffect } from 'react';
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const [debtsQuery, setDebtsQuery] = useState<Query | null>(null);
-
-  useEffect(() => {
-    if (db) {
-      // Use collectionGroup to get all debts from all borrowers
-      setDebtsQuery(collectionGroup(db, 'debts'));
-    }
-  }, [db]);
-
+  
+  const debtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
   const { data: debts } = useCollection<Debt>(debtsQuery);
   
   const { totalLent, outstandingBalance, activeDebts, delinquentDebts, uniqueBorrowers } = useMemo(() => {

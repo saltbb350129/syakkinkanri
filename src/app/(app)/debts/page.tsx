@@ -35,15 +35,8 @@ export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
 
-  const [borrowersQuery, setBorrowersQuery] = useState<Query | null>(null);
-  const [allDebtsQuery, setAllDebtsQuery] = useState<Query | null>(null);
-
-  useEffect(() => {
-    if (db) {
-      setBorrowersQuery(collection(db, 'borrowers'));
-      setAllDebtsQuery(collectionGroup(db, 'debts'));
-    }
-  }, [db]);
+  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+  const allDebtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
   
   const { data: borrowers, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
   const { data: allDebts, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
@@ -53,6 +46,7 @@ export default function DebtsPage() {
 
     const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
     
+    // Create a map of debts with borrower info attached.
     const debtsWithBorrowerInfo = allDebts.map(debt => {
         // The parent of a doc in a subcollection has its ID in the path
         const borrowerId = (debt as any).ref?.parent.parent?.id;
@@ -63,8 +57,10 @@ export default function DebtsPage() {
         };
     });
 
+    // Create a Set of borrower IDs that have debts
     const borrowersWithDebts = new Set(debtsWithBorrowerInfo.map(d => d.borrowerId));
 
+    // Filter out borrowers who have no debts and create placeholder entries for them.
     const borrowersWithoutDebts = borrowers
         .filter(b => !borrowersWithDebts.has(b.id))
         .map(b => ({
@@ -77,6 +73,7 @@ export default function DebtsPage() {
             dueDate: undefined,
         }));
 
+    // Combine the two lists
     return [...debtsWithBorrowerInfo, ...borrowersWithoutDebts];
 
   }, [allDebts, borrowers]);
