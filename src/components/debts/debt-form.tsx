@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
-import { useCollection, useFirestore } from '@/firebase';
+import { useFirestore } from '@/firebase';
 import type { Borrower, Debt } from '@/lib/types';
 import {
   addDoc,
@@ -39,10 +39,9 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
-  Query,
 } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { useCallback, useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import {
   CalendarIcon,
   UploadCloud,
@@ -59,8 +58,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 
 
 const formSchema = z.object({
-    borrowerId: z.string().min(1, { message: '借り手を選択または新規作成してください。' }),
-    borrowerName: z.string(), // Not directly in the form, but needed for context
+    borrowerId: z.string().optional(),
+    borrowerName: z.string().min(1, { message: '借り手を選択または新規作成してください。' }),
     amount: z.coerce.number().positive({ message: '金額は正の数で入力してください。' }),
     fee: z.coerce.number().min(0, { message: '手数料は0以上で入力してください。' }),
     installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。' }),
@@ -74,7 +73,7 @@ type DebtFormValues = z.infer<typeof formSchema>;
 type DebtFormProps = {
   isOpen: boolean;
   setIsOpen: (open: boolean) => void;
-  debt?: Debt & { borrowerId: string }; // Debt might not have borrowerId with new structure
+  debt?: (Partial<Debt> & { borrowerId: string; borrowerName?: string }) | null;
   borrowers: (Borrower & { id: string; })[] | null;
 };
 
@@ -124,7 +123,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                 amount: debt.amount,
                 fee: debt.fee,
                 installments: debt.installments,
-                issueDate: new Date(debt.issueDate),
+                issueDate: debt.issueDate ? new Date(debt.issueDate) : new Date(),
                 loanReason: debt.loanReason,
             });
             setExistingAgreementUrl(debt.loanAgreementUrl || null);
@@ -146,7 +145,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
         }
     }
   }, [debt, isOpen, form, borrowers]);
-
+  
   const handleAddNewBorrower = useCallback(async () => {
     if (!db || !newBorrowerName.trim()) {
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。' });
@@ -157,6 +156,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       const newBorrowerRef = await addDoc(collection(db, 'borrowers'), { name: newBorrowerName.trim(), createdAt: serverTimestamp() });
       toast({ title: '成功', description: `「${newBorrowerName}」さんを新しい借り手として追加しました。` });
       form.setValue('borrowerId', newBorrowerRef.id);
+      form.setValue('borrowerName', newBorrowerName.trim());
       setNewBorrowerName('');
     } catch (error) {
       console.error('Error creating new borrower:', error);
@@ -164,8 +164,30 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     }
   }, [db, newBorrowerName, form, toast]);
 
+
   async function onSubmit(values: DebtFormValues) {
     if (!db) return;
+
+    let borrowerId = values.borrowerId;
+
+    // Handle new borrower creation if no ID is present
+    if (!borrowerId && values.borrowerName) {
+        try {
+            const newBorrowerRef = await addDoc(collection(db, 'borrowers'), { name: values.borrowerName, createdAt: serverTimestamp() });
+            borrowerId = newBorrowerRef.id;
+            toast({ title: '成功', description: `新しい借り手「${values.borrowerName}」を登録しました。` });
+        } catch (error) {
+            console.error('Error creating new borrower during submit:', error);
+            toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。' });
+            return;
+        }
+    }
+
+    if (!borrowerId) {
+        toast({ variant: 'destructive', title: 'エラー', description: '借り手が指定されていません。' });
+        return;
+    }
+
 
     let loanAgreementUrl = debt?.loanAgreementUrl;
 
@@ -202,11 +224,8 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             updatedAt: serverTimestamp(),
         };
 
-        const { borrowerId } = values;
-
         if (debt?.id) { // This is an existing debt, we are editing it.
             const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
-            // Can't change borrower for an existing debt, so borrowerId is stable.
             const { createdAt, ...updateData } = debtData;
             await updateDoc(debtRef, { ...updateData, updatedAt: serverTimestamp() });
             toast({ title: '成功', description: '借金情報が更新されました。' });
@@ -231,22 +250,33 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
       <DialogContent className="sm:max-w-xl grid-rows-[auto,minmax(0,1fr),auto] p-0 max-h-[90vh]">
         <DialogHeader className="p-6 pb-0">
-          <DialogTitle>{debt ? '借金の編集' : '新しい借金の追加'}</DialogTitle>
+          <DialogTitle>{debt?.id ? '借金の編集' : '新しい借金の追加'}</DialogTitle>
           <DialogDescription>
-            {debt ? '借金の情報を編集します。' : '新しい借金の情報を入力してください。'}
+            {debt?.id ? '借金の情報を編集します。' : '新しい借金の情報を入力してください。'}
           </DialogDescription>
         </DialogHeader>
 
         <div className="overflow-y-auto">
           <Form {...form}>
             <form onSubmit={form.handleSubmit(onSubmit)} id="debt-form" className="space-y-4 p-6">
+            
             <FormField
                 control={form.control}
-                name="borrowerId"
+                name="borrowerName"
                 render={({ field }) => (
                     <FormItem>
                     <FormLabel>借り手</FormLabel>
-                    <Select onValueChange={field.onChange} value={field.value} disabled={!!debt}>
+                    <Select
+                        onValueChange={(value) => {
+                            const selected = borrowers?.find(b => b.id === value);
+                            if (selected) {
+                                field.onChange(selected.name);
+                                form.setValue('borrowerId', selected.id);
+                            }
+                        }}
+                        defaultValue={borrowers?.find(b => b.id === form.getValues('borrowerId'))?.name}
+                        disabled={!!debt?.id}
+                    >
                         <FormControl>
                         <SelectTrigger>
                             <SelectValue placeholder="既存の借り手を選択..." />
@@ -273,12 +303,13 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                     placeholder="例: 宮園 一雄"
                     value={newBorrowerName}
                     onChange={(e) => setNewBorrowerName(e.target.value)}
-                    disabled={!!debt} // Can't add new borrower when editing
+                    disabled={!!debt?.id} 
                   />
-                  <Button type="button" onClick={handleAddNewBorrower} disabled={!newBorrowerName.trim() || !!debt}>
+                  <Button type="button" onClick={handleAddNewBorrower} disabled={!newBorrowerName.trim() || !!debt?.id}>
                     登録
                   </Button>
                 </div>
+                 <p className="text-xs text-muted-foreground">新しい借り手を登録すると、上のプルダウンに自動で名前が設定されます。</p>
               </div>
 
               <FormField
