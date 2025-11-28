@@ -27,7 +27,7 @@ import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Calendar } from '@/components/ui/calendar';
 import { useCollection, useFirestore } from '@/firebase';
-import { Borrower, Debt } from '@/lib/types';
+import type { Borrower, Debt } from '@/lib/types';
 import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc, Query } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
@@ -468,5 +468,3 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     </Dialog>
   );
 }
-
-    
