@@ -6,7 +6,7 @@ import { doc, collection, deleteDoc, Query } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal } from 'lucide-react';
+import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, File as FileIcon } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -42,7 +42,7 @@ export default function BorrowerDetailPage() {
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
 
   useEffect(() => {
-    if (db) {
+    if (db && borrowerId) {
       setBorrowerDocRef(doc(db, 'borrowers', borrowerId as string));
       setDebtsQuery(collection(db, 'borrowers', borrowerId as string, 'debts'));
       setAllBorrowersQuery(collection(db, 'borrowers')); // For the DebtForm
@@ -153,6 +153,7 @@ export default function BorrowerDetailPage() {
                 <TableHead>未返済残高</TableHead>
                 <TableHead>借入理由</TableHead>
                 <TableHead>最終期日</TableHead>
+                <TableHead>借用書</TableHead>
                 <TableHead><span className="sr-only">アクション</span></TableHead>
               </TableRow>
             </TableHeader>
@@ -169,6 +170,15 @@ export default function BorrowerDetailPage() {
                     <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
                     <TableCell>{debt.loanReason || '-'}</TableCell>
                     <TableCell>{debt.dueDate}</TableCell>
+                    <TableCell>
+                      {debt.loanAgreementUrl ? (
+                        <a href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
+                           <FileIcon className="h-5 w-5" />
+                        </a>
+                      ) : (
+                        '-'
+                      )}
+                    </TableCell>
                     <TableCell className="text-right">
                         <DropdownMenu>
                         <DropdownMenuTrigger asChild>
@@ -192,7 +202,7 @@ export default function BorrowerDetailPage() {
                 ))
               ) : (
                 <TableRow>
-                  <TableCell colSpan={6} className="text-center">
+                  <TableCell colSpan={7} className="text-center">
                     この借り手にはまだ借金がありません。
                   </TableCell>
                 </TableRow>

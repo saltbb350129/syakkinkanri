@@ -95,8 +95,9 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'image/*': ['.jpeg', '.png'],
       'application/pdf': ['.pdf'],
+      'image/jpeg': ['.jpg', '.jpeg'],
+      'image/png': ['.png'],
     },
     maxFiles: 1,
   });
@@ -145,7 +146,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   const handleAddNewBorrower = useCallback(async () => {
     if (!db || !newBorrowerName.trim()) {
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。' });
-      return;
+      return null;
     }
 
     try {
@@ -153,9 +154,11 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       toast({ title: '成功', description: `「${newBorrowerName}」さんを新しい借り手として追加しました。` });
       form.setValue('borrowerId', newBorrowerRef.id, { shouldValidate: true });
       setNewBorrowerName('');
+      return newBorrowerRef.id;
     } catch (error) {
       console.error('Error creating new borrower:', error);
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。' });
+      return null;
     }
   }, [db, newBorrowerName, form, toast]);
 
@@ -164,6 +167,17 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     if (!db) return;
 
     let borrowerId = values.borrowerId;
+
+    if (!borrowerId && newBorrowerName.trim()) {
+        const newId = await handleAddNewBorrower();
+        if (newId) {
+            borrowerId = newId;
+        } else {
+             toast({ variant: 'destructive', title: 'エラー', description: '借り手の作成に失敗したため、保存できませんでした。' });
+             return; // Stop if borrower creation failed
+        }
+    }
+
 
     if (!borrowerId) {
         toast({ variant: 'destructive', title: 'エラー', description: '借り手を選択または新規作成してください。' });
@@ -250,7 +264,6 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                     <Select
                         onValueChange={field.onChange}
                         value={field.value}
-                        disabled={!!debt?.id}
                     >
                         <FormControl>
                         <SelectTrigger>
@@ -278,9 +291,8 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                     placeholder="例: 宮園 一雄"
                     value={newBorrowerName}
                     onChange={(e) => setNewBorrowerName(e.target.value)}
-                    disabled={!!debt?.id}
                   />
-                  <Button type="button" onClick={handleAddNewBorrower} disabled={!newBorrowerName.trim() || !!debt?.id}>
+                  <Button type="button" onClick={handleAddNewBorrower} disabled={!newBorrowerName.trim()}>
                     登録
                   </Button>
                 </div>
@@ -356,9 +368,6 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                             mode="single"
                             selected={field.value}
                             onSelect={field.onChange}
-                            disabled={(date) =>
-                              date > new Date() || date < new Date('1900-01-01')
-                            }
                             initialFocus
                           />
                         </PopoverContent>
