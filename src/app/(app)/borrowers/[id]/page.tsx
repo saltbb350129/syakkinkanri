@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { doc } from 'firebase/firestore';
-import { useParams, notFound } from 'next/navigation';
+import { doc, updateDoc } from 'firebase/firestore';
+import { useParams } from 'next/navigation';
 import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
 
 import { PageHeader } from '@/components/shared/page-header';
@@ -23,6 +23,21 @@ export default function BorrowerDetailPage() {
 
   const { data: borrower, isLoading, error } = useDoc<Borrower>(borrowerRef);
 
+  const handlePaymentToggle = async (index: number) => {
+    if (!borrowerRef || !borrower) return;
+
+    const newPaymentHistory = [...borrower.paymentHistory];
+    newPaymentHistory[index].done = !newPaymentHistory[index].done;
+    
+    const paidAmount = newPaymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
+    const newOutstandingBalance = borrower.totalLoanAmount - paidAmount;
+
+    await updateDoc(borrowerRef, { 
+      paymentHistory: newPaymentHistory,
+      outstandingBalance: newOutstandingBalance 
+    });
+  };
+
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-screen">
@@ -31,18 +46,19 @@ export default function BorrowerDetailPage() {
     );
   }
 
-  // After loading, if there's an error or no borrower, show 404
+  // After loading, if there's an error or no borrower, show a custom 404 message
   if (error || !borrower) {
-    notFound();
+    return (
+        <div className="flex flex-col items-center justify-center h-[50vh]">
+          <h2 className="text-2xl font-bold mb-2">404 - Not Found</h2>
+          <p className="text-muted-foreground">指定された借り手情報が見つかりませんでした。</p>
+        </div>
+      );
   }
 
   const paymentHistory: Payment[] = borrower.paymentHistory || [];
   
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
-
-  // Calculate outstanding balance on the client
-  const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
-  const outstandingBalance = borrower.totalLoanAmount - paidAmount;
 
   return (
     <>
@@ -50,13 +66,12 @@ export default function BorrowerDetailPage() {
         title={borrower.name}
         description={`借入総額: ${currencyFormatter.format(borrower.totalLoanAmount)}`}
       >
-        {/* Editing and deletion will be implemented in a separate client component */}
       </PageHeader>
       <Card>
         <CardHeader>
           <CardTitle>返済履歴</CardTitle>
           <CardDescription>
-            残高: <span className="font-bold text-foreground">{currencyFormatter.format(outstandingBalance)}</span>
+            残高: <span className="font-bold text-foreground">{currencyFormatter.format(borrower.outstandingBalance)}</span>
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -74,10 +89,9 @@ export default function BorrowerDetailPage() {
                   <TableCell className="font-medium">{i + 1} / {borrower.installments} 回目</TableCell>
                   <TableCell>{currencyFormatter.format(p.amount)}</TableCell>
                   <TableCell>
-                    {/* Checkbox interaction needs to be handled on the client */}
                     <Checkbox
                       checked={p.done}
-                      disabled // For now, checkbox is disabled. Will be enabled with editing functionality.
+                      onCheckedChange={() => handlePaymentToggle(i)}
                       className="h-5 w-5"
                     />
                   </TableCell>
