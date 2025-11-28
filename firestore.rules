@@ -3,9 +3,40 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // すべてのドキュメント・コレクションに対してログイン済みユーザー全員アクセス可能
+    // Helper function to check if a user has the 'admin' role.
+    // It checks for the existence of a document in the 'roles_admin' collection
+    // with the user's UID as the document ID.
+    function isAdmin() {
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    // Rules for the 'borrowers' collection
+    match /borrowers/{borrowerId} {
+      // Any authenticated user can read (get, list) borrower documents.
+      allow get, list: if request.auth != null;
+
+      // Only users with the 'admin' role can create, update, or delete borrowers.
+      allow create, update, delete: if isAdmin();
+    }
+
+    // Rules for the 'roles_admin' collection.
+    // This could be further restricted, e.g., only allowing admins to manage other admins.
+    // For now, we allow any authenticated user to read, and only admins to write.
+    match /roles_admin/{userId} {
+       allow get, list: if request.auth != null;
+       allow create, update, delete: if isAdmin();
+    }
+    
+    // Rules for the 'roles_editor' collection.
+    match /roles_editor/{userId} {
+       allow get, list: if request.auth != null;
+       allow create, update, delete: if isAdmin(); // Only admins can manage editors
+    }
+
+    // Fallback rule for any other document. Deny all access.
+    // This is a good security practice to avoid unintentionally open collections.
     match /{document=**} {
-      allow get, list, create, update, delete: if request.auth != null;
+      allow read, write: if false;
     }
   }
 }
