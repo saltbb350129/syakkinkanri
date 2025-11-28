@@ -42,29 +42,30 @@ export default function DebtsPage() {
   const { data: allDebts, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
   const aggregatedDebts: AggregatedDebt[] = useMemo(() => {
+    // データが完全に読み込まれるまで処理を開始しない
     if (!borrowers || !allDebts) return [];
 
+    // 借り手IDと名前のマップを作成し、高速に名前を検索できるようにする
     const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
     
-    // Create a map of debts with borrower info attached.
     const debtsWithBorrowerInfo = allDebts.map(debt => {
-        // The parent of a doc in a subcollection has its ID in the path
+        // debtドキュメントの親（borrower）のIDを取得
         const borrowerId = (debt as any).ref?.parent.parent?.id;
         return {
             ...debt,
             borrowerId: borrowerId,
+            // Mapから借り手の名前を効率的に取得
             borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
         };
     });
 
-    // Create a Set of borrower IDs that have debts
     const borrowersWithDebts = new Set(debtsWithBorrowerInfo.map(d => d.borrowerId));
 
-    // Filter out borrowers who have no debts and create placeholder entries for them.
+    // 借金がまだない借り手のエントリを作成
     const borrowersWithoutDebts = borrowers
         .filter(b => !borrowersWithDebts.has(b.id))
         .map(b => ({
-            id: undefined, // No debt id
+            id: undefined, // 借金IDはない
             borrowerId: b.id,
             borrowerName: b.name,
             status: undefined,
@@ -73,7 +74,7 @@ export default function DebtsPage() {
             dueDate: undefined,
         }));
 
-    // Combine the two lists
+    // 借金があるエントリとないエントリを結合して返す
     return [...debtsWithBorrowerInfo, ...borrowersWithoutDebts];
 
   }, [allDebts, borrowers]);
@@ -83,7 +84,8 @@ export default function DebtsPage() {
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
   const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
-    if (!debt?.id || !debt.borrowerId || !db) return;
+    // debtオブジェクトと、その中のid, borrowerIdが確実に存在する場合のみ削除を実行
+    if (!debt || !debt.id || !debt.borrowerId || !db) return;
     
     const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
     await deleteDoc(debtDoc);
@@ -167,7 +169,7 @@ export default function DebtsPage() {
                         </Link>
                     </TableCell>
                     <TableCell className="text-right">
-                       {/* Only show menu if it's a real debt (i.e., has a debt id) */}
+                       {/* 借金IDが存在する場合（つまり、実際の借金データである場合）のみメニューを表示 */}
                        {item.id && (
                         <DropdownMenu>
                         <DropdownMenuTrigger asChild>
