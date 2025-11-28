@@ -22,24 +22,24 @@ import {
 } from '@/components/ui/form';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
 import { useCollection, useFirestore } from '@/firebase';
 import type { Borrower, Debt } from '@/lib/types';
 import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc, Query } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
-import { CalendarIcon, Check, ChevronsUpDown, UploadCloud, File as FileIcon, Loader2, XCircle } from 'lucide-react';
+import { CalendarIcon, UploadCloud, File as FileIcon, Loader2, XCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useDropzone } from 'react-dropzone';
 import { v4 as uuidv4 } from 'uuid';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+
 
 const formSchema = z.object({
-  borrowerName: z.string().min(1, { message: '借り手を選択または入力してください。' }),
-  borrowerId: z.string().optional(),
+  borrowerId: z.string().min(1, { message: '借り手を選択してください。' }),
   amount: z.coerce.number().positive({ message: '金額は正の数で入力してください。'}),
   fee: z.coerce.number().min(0, { message: '手数料は0以上で入力してください。'}),
   installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。'}),
@@ -68,12 +68,13 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
   }, [db]);
 
   const { data: borrowers } = useCollection<Borrower>(borrowersQuery);
+
+  const [newBorrowerName, setNewBorrowerName] = useState('');
   
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [existingAgreementUrl, setExistingAgreementUrl] = useState<string | null>(null);
-  const [popoverOpen, setPopoverOpen] = useState(false);
-
+  
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
       setFile(acceptedFiles[0]);
@@ -93,7 +94,6 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     resolver: zodResolver(formSchema),
     defaultValues: {
       borrowerId: '',
-      borrowerName: '',
       amount: 0,
       fee: 0,
       installments: 12,
@@ -105,7 +105,6 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     if (debt) {
       form.reset({
         borrowerId: debt.borrowerId,
-        borrowerName: debt.borrowerName,
         amount: debt.amount,
         fee: debt.fee,
         installments: debt.installments,
@@ -116,7 +115,6 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     } else {
       form.reset({
         borrowerId: '',
-        borrowerName: '',
         amount: 0,
         fee: 0,
         installments: 12,
@@ -127,38 +125,35 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
        setExistingAgreementUrl(null);
     }
   }, [debt, form, isOpen]);
+
+  const handleAddNewBorrower = async () => {
+    if (!db || !newBorrowerName.trim()) {
+      toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。'});
+      return;
+    }
+    
+    try {
+      const newBorrowerRef = await addDoc(collection(db, 'borrowers'), { name: newBorrowerName.trim() });
+      toast({ title: '成功', description: `「${newBorrowerName}」さんを新しい借り手として追加しました。`});
+      form.setValue('borrowerId', newBorrowerRef.id);
+      setNewBorrowerName('');
+    } catch (error) {
+       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。'});
+    }
+  };
   
-  const borrowerOptions = useMemo(() => {
-    if (!borrowers) return [];
-    return borrowers.map(b => ({ value: b.id, label: b.name }));
-  }, [borrowers]);
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!db) return;
 
-    let borrowerId = values.borrowerId;
-    const borrowerName = values.borrowerName;
-    
-    const existingBorrower = borrowers?.find(b => b.name.toLowerCase() === borrowerName.toLowerCase());
+    const selectedBorrower = borrowers?.find(b => b.id === values.borrowerId);
+    if(!selectedBorrower){
+      toast({ variant: 'destructive', title: 'エラー', description: '借り手が見つかりません。'});
+      return;
+    }
+    const borrowerName = selectedBorrower.name;
+    const borrowerId = selectedBorrower.id;
 
-    if (existingBorrower) {
-      borrowerId = existingBorrower.id;
-    } else {
-      try {
-        const newBorrowerRef = doc(collection(db, 'borrowers'));
-        await setDoc(newBorrowerRef, { name: borrowerName });
-        borrowerId = newBorrowerRef.id;
-      } catch (error) {
-        toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。'});
-        return;
-      }
-    }
-    
-    if(!borrowerId){
-        toast({ variant: 'destructive', title: 'エラー', description: '借り手IDの取得に失敗しました。'});
-        return;
-    }
-    
      let loanAgreementUrl = debt?.loanAgreementUrl;
 
     if (file) {
@@ -228,91 +223,57 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-       <DialogContent className="sm:max-w-xl grid-rows-[auto,minmax(0,1fr),auto] p-0 max-h-[90vh]">
+      <DialogContent className="sm:max-w-xl grid-rows-[auto,minmax(0,1fr),auto] p-0 max-h-[90vh]">
         <DialogHeader className="p-6 pb-0">
           <DialogTitle>{debt ? '借金の編集' : '新しい借金の追加'}</DialogTitle>
           <DialogDescription>
             {debt ? '借金の情報を編集します。' : '新しい借金の情報を入力してください。'}
           </DialogDescription>
         </DialogHeader>
-        <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} id="debt-form" className="space-y-4 px-6 overflow-y-auto max-h-[70vh] py-4">
-                 <FormField
+        
+        <div className="overflow-y-auto px-6 py-4">
+          <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} id="debt-form" className="space-y-4">
+                <FormField
                   control={form.control}
-                  name="borrowerName"
+                  name="borrowerId"
                   render={({ field }) => (
-                    <FormItem className="flex flex-col">
+                    <FormItem>
                       <FormLabel>借り手</FormLabel>
-                        <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
-                          <PopoverTrigger asChild>
-                            <FormControl>
-                              <Button
-                                variant="outline"
-                                role="combobox"
-                                aria-expanded={popoverOpen}
-                                className={cn(
-                                  "w-full justify-between",
-                                  !field.value && "text-muted-foreground"
-                                )}
-                              >
-                                {field.value
-                                  ? borrowerOptions.find(
-                                      (b) => b.label.toLowerCase() === field.value.toLowerCase()
-                                    )?.label
-                                  : "名前を検索または新規入力"}
-                                <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-                              </Button>
-                            </FormControl>
-                          </PopoverTrigger>
-                          <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
-                            <Command>
-                               <CommandInput
-                                  placeholder="名前を検索または新規入力..."
-                                  onValueChange={(search) => field.onChange(search)}
-                                  value={field.value}
-                                />
-                              <CommandList>
-                                <CommandEmpty>
-                                    <CommandItem
-                                        onSelect={() => {
-                                            form.setValue("borrowerName", field.value)
-                                            form.setValue("borrowerId", undefined)
-                                            setPopoverOpen(false)
-                                        }}
-                                        >
-                                        `{field.value}` を新規作成
-                                    </CommandItem>
-                                </CommandEmpty>
-                                <CommandGroup>
-                                  {borrowerOptions.map((borrower) => (
-                                    <CommandItem
-                                      value={borrower.label}
-                                      key={borrower.value}
-                                      onSelect={(currentValue) => {
-                                        const selectedBorrower = borrowers?.find(b => b.name.toLowerCase() === currentValue);
-                                        form.setValue("borrowerName", selectedBorrower?.name || '');
-                                        form.setValue("borrowerId", selectedBorrower?.id);
-                                        setPopoverOpen(false);
-                                      }}
-                                    >
-                                      <Check
-                                        className={cn(
-                                          "mr-2 h-4 w-4",
-                                          borrower.label.toLowerCase() === field.value?.toLowerCase() ? "opacity-100" : "opacity-0"
-                                        )}
-                                      />
-                                      {borrower.label}
-                                    </CommandItem>
-                                  ))}
-                                </CommandGroup>
-                              </CommandList>
-                            </Command>
-                          </PopoverContent>
-                        </Popover>
+                      <Select onValueChange={field.onChange} defaultValue={field.value} value={field.value}>
+                        <FormControl>
+                          <SelectTrigger>
+                            <SelectValue placeholder="既存の借り手を選択..." />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {borrowers?.map(b => (
+                            <SelectItem key={b.id} value={b.id}>
+                              {b.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                       <FormMessage />
                     </FormItem>
                   )}
                 />
+
+                <div className="space-y-2">
+                    <FormLabel>または、新しい借り手を追加</FormLabel>
+                    <div className="flex gap-2">
+                        <Input 
+                            type="text"
+                            placeholder="例: 宮園 一雄"
+                            value={newBorrowerName}
+                            onChange={(e) => setNewBorrowerName(e.target.value)}
+                        />
+                        <Button type="button" onClick={handleAddNewBorrower} disabled={!newBorrowerName.trim()}>
+                            登録
+                        </Button>
+                    </div>
+                </div>
+                
                 <FormField
                   control={form.control}
                   name="amount"
@@ -442,6 +403,8 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
                 </FormItem>
               </form>
             </Form>
+        </div>
+
         <DialogFooter className="p-6 pt-4 border-t">
           <Button type="button" variant="ghost" onClick={() => setIsOpen(false)}>
             キャンセル
