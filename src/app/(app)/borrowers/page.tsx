@@ -47,14 +47,15 @@ export default function BorrowersPage() {
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; borrower?: Borrower | null }>({ open: false, borrower: null });
 
   useEffect(() => {
-    if (installments > 0) {
-      const hist = Array.from({ length: installments }, (_, i) => paymentHistory[i] || { amount: 0, done: false });
+    if (installments > 0 && totalLoanAmount > 0) {
+      const amountPerInstallment = totalLoanAmount / installments;
+      const hist = Array.from({ length: installments }, (_, i) => ({ amount: amountPerInstallment, done: false }));
       setPaymentHistory(hist);
     } else {
       setPaymentHistory([]);
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [installments]);
+  }, [installments, totalLoanAmount]);
 
   const updatePayment = (index: number, amount: number) => {
     const newHistory = [...paymentHistory];
@@ -171,21 +172,12 @@ export default function BorrowersPage() {
                 </div>
 
                 <div className="space-y-3 max-h-48 overflow-y-auto pr-2">
-                  <h4 className="font-semibold text-sm mb-2">返済履歴（各回社長指定）</h4>
+                  <h4 className="font-semibold text-sm mb-2">返済予定</h4>
                   {paymentHistory.map((p, i) => (
                     <div key={i} className="flex items-center space-x-2">
-                      <span className="text-sm w-12">{i + 1}回目:</span>
-                      <Input type="number" placeholder="支払額" value={p.amount} onChange={e => updatePayment(i, Number(e.target.value))} className="h-8 w-28" />
-                      <label className="flex items-center space-x-2 text-sm">
-                        <Checkbox checked={p.done} onCheckedChange={() => togglePaymentDone(i)} />
-                        <span>完了</span>
-                      </label>
+                      <span className="text-sm w-24">{i + 1}回目: {currencyFormatter.format(p.amount)}</span>
                     </div>
                   ))}
-                </div>
-
-                <div className="font-bold pt-2">
-                  残高: {currencyFormatter.format(remainingBalance)}
                 </div>
 
                 <Button type="submit" className="w-full btn-gradient">登録</Button>
