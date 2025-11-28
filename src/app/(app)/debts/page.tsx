@@ -25,7 +25,8 @@ import {
 import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 
-type AggregatedDebt = Debt & {
+type AggregatedDebt = Partial<Debt> & {
+    id?: string; // debt id
     borrowerName: string;
     borrowerId: string;
 };
@@ -44,23 +45,49 @@ export default function DebtsPage() {
     }
   }, [db]);
   
-  const { data: borrowers } = useCollection<Borrower>(borrowersQuery);
+  const { data: borrowers, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
   const { data: allDebts, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
   const aggregatedDebts: AggregatedDebt[] = useMemo(() => {
-    if (!allDebts || !borrowers) return [];
+    if (!borrowers) return [];
 
-    const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
-
-    return allDebts.map(debt => {
-        // The parent of a doc in a subcollection has its ID in the path
-        const borrowerId = (debt as any).ref?.parent.parent?.id; 
-        return {
-            ...debt,
-            borrowerId: borrowerId,
-            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
+    const debtMap = new Map<string, Debt[]>();
+    allDebts?.forEach(debt => {
+        const borrowerId = (debt as any).ref?.parent.parent?.id;
+        if (borrowerId) {
+            if (!debtMap.has(borrowerId)) {
+                debtMap.set(borrowerId, []);
+            }
+            debtMap.get(borrowerId)!.push(debt);
         }
     });
+    
+    const result: AggregatedDebt[] = [];
+
+    borrowers.forEach(borrower => {
+        const borrowerDebts = debtMap.get(borrower.id);
+        if (borrowerDebts && borrowerDebts.length > 0) {
+            borrowerDebts.forEach(debt => {
+                result.push({
+                    ...debt,
+                    borrowerId: borrower.id,
+                    borrowerName: borrower.name
+                });
+            });
+        } else {
+            // Add borrower even if they have no debts
+            result.push({
+                // No debt id, amount, etc.
+                id: undefined,
+                borrowerId: borrower.id,
+                borrowerName: borrower.name,
+                status: undefined,
+                amount: undefined,
+            });
+        }
+    });
+
+    return result;
   }, [allDebts, borrowers]);
 
 
@@ -68,22 +95,26 @@ export default function DebtsPage() {
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
   const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
-    if (!debt || !db) return;
-
+    // Add stronger checks here to ensure debt and its IDs are defined.
+    if (!debt?.id || !debt.borrowerId || !db) return;
+    
     const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
     await deleteDoc(debtDoc);
+    
     setDeleteDialogState({ open: false });
   }, [db]);
   
   const openEditDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
-    e.stopPropagation(); // Prevent row click from firing
+    e.stopPropagation();
     setDialogState({ open: true, debt });
   }
 
   const openDeleteDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
-    e.stopPropagation(); // Prevent row click from firing
+    e.stopPropagation();
     setDeleteDialogState({ open: true, debt });
   }
+
+  const isLoading = borrowersLoading || debtsLoading;
 
   return (
     <>
@@ -110,43 +141,47 @@ export default function DebtsPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {debtsLoading ? (
+              {isLoading ? (
                 <TableRow>
                     <TableCell colSpan={6} className="text-center">読み込み中...</TableCell>
                 </TableRow>
               ) : (
-                aggregatedDebts.map((debt) => (
-                    <TableRow key={debt.id} className="cursor-pointer hover:bg-muted/50">
+                aggregatedDebts.map((item, index) => (
+                    <TableRow key={`${item.borrowerId}-${item.id || index}`} className="cursor-pointer hover:bg-muted/50">
                     <TableCell className="font-medium">
-                        <Link href={`/borrowers/${debt.borrowerId}`} className="block w-full h-full">
-                            {debt.borrowerName}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
+                            {item.borrowerName}
                         </Link>
                     </TableCell>
                     <TableCell>
-                        <Link href={`/borrowers/${debt.borrowerId}`} className="block w-full h-full">
-                            <Badge 
-                            variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}
-                            >
-                            {debt.status}
-                            </Badge>
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
+                            {item.status ? (
+                                <Badge 
+                                variant={item.status === '延滞' ? 'destructive' : item.status === '完済' ? 'default' : 'secondary'}
+                                >
+                                {item.status}
+                                </Badge>
+                            ) : '-'}
                         </Link>
                     </TableCell>
                     <TableCell>
-                        <Link href={`/borrowers/${debt.borrowerId}`} className="block w-full h-full">
-                            {currencyFormatter.format(debt.amount)}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
+                            {item.amount != null ? currencyFormatter.format(item.amount) : '-'}
                         </Link>
                     </TableCell>
                     <TableCell>
-                        <Link href={`/borrowers/${debt.borrowerId}`} className="block w-full h-full">
-                            {currencyFormatter.format(debt.outstandingBalance)}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
+                             {item.outstandingBalance != null ? currencyFormatter.format(item.outstandingBalance) : '-'}
                         </Link>
                     </TableCell>
                     <TableCell>
-                        <Link href={`/borrowers/${debt.borrowerId}`} className="block w-full h-full">
-                            {debt.dueDate}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
+                            {item.dueDate || '-'}
                         </Link>
                     </TableCell>
                     <TableCell className="text-right">
+                       {/* Only show menu if it's a real debt (i.e., has a debt id) */}
+                       {item.id && (
                         <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="ghost" className="h-8 w-8 p-0" onClick={(e) => e.stopPropagation()}>
@@ -155,15 +190,16 @@ export default function DebtsPage() {
                             </Button>
                         </DropdownMenuTrigger>
                         <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={(e) => openEditDialog(e, debt)}>編集</DropdownMenuItem>
+                            <DropdownMenuItem onClick={(e) => openEditDialog(e, item)}>編集</DropdownMenuItem>
                             <DropdownMenuItem 
                             className="text-destructive"
-                            onClick={(e) => openDeleteDialog(e, debt)}
+                            onClick={(e) => openDeleteDialog(e, item)}
                             >
                             削除
                             </DropdownMenuItem>
                         </DropdownMenuContent>
                         </DropdownMenu>
+                       )}
                     </TableCell>
                     </TableRow>
                 ))
