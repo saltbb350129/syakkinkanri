@@ -1,15 +1,14 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
 import { collection, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
 import Link from 'next/link';
-import { Borrower, Payment } from '@/lib/types';
+import { Borrower } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button, buttonVariants } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import {
@@ -22,11 +21,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Trash2, CalendarIcon } from 'lucide-react';
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Calendar } from '@/components/ui/calendar';
-import { format } from 'date-fns';
-import { cn } from '@/lib/utils';
+import { Trash2 } from 'lucide-react';
 import { Label } from '@/components/ui/label';
 
 export default function BorrowersPage() {
@@ -39,61 +34,26 @@ export default function BorrowersPage() {
   const borrowers = borrowersData || [];
 
   const [name, setName] = useState('');
-  const [totalLoanAmount, setTotalLoanAmount] = useState(0);
-  const [installments, setInstallments] = useState(1);
-  const [startDate, setStartDate] = useState<Date | undefined>(new Date());
-  const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
-
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; borrower?: Borrower | null }>({ open: false, borrower: null });
-
-  useEffect(() => {
-    if (installments > 0 && totalLoanAmount > 0) {
-      const amountPerInstallment = totalLoanAmount / installments;
-      const hist = Array.from({ length: installments }, (_, i) => ({ amount: amountPerInstallment, done: false }));
-      setPaymentHistory(hist);
-    } else {
-      setPaymentHistory([]);
-    }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [installments, totalLoanAmount]);
-
-  const updatePayment = (index: number, amount: number) => {
-    const newHistory = [...paymentHistory];
-    newHistory[index].amount = amount;
-    setPaymentHistory(newHistory);
-  };
-
-  const togglePaymentDone = (index: number) => {
-    const newHistory = [...paymentHistory];
-    newHistory[index].done = !newHistory[index].done;
-    setPaymentHistory(newHistory);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!db || !name || !startDate) return;
-
-    const outstandingBalance = totalLoanAmount - paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
+    if (!db || !name) return;
 
     try {
+      // Create a borrower with only a name. Other properties are removed.
       await addDoc(collection(db, 'borrowers'), {
         name,
-        totalLoanAmount,
-        installments,
-        outstandingBalance,
-        paymentHistory,
-        startDate: format(startDate, 'yyyy-MM-dd'),
+        totalLoanAmount: 0,
+        installments: 0,
+        outstandingBalance: 0,
+        paymentHistory: [],
+        startDate: new Date().toISOString().split('T')[0],
         createdAt: serverTimestamp(),
       });
 
       toast({ title: '成功', description: '新しい借り手を追加しました。' });
-
       setName('');
-      setTotalLoanAmount(0);
-      setInstallments(1);
-      setStartDate(new Date());
-      setPaymentHistory([]);
-
     } catch (err) {
       console.error(err);
       toast({ variant: 'destructive', title: 'エラー', description: '登録に失敗しました。' });
@@ -112,24 +72,18 @@ export default function BorrowersPage() {
     }
   };
 
-  const remainingBalance = useMemo(() => {
-    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
-    return totalLoanAmount - paidAmount;
-  }, [paymentHistory, totalLoanAmount]);
-
-
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
   return (
     <>
-      <PageHeader title="借り手の登録と管理" description="新しい借り手を登録し、既存の借り手の返済状況を管理します。" />
+      <PageHeader title="借り手の登録と管理" description="新しい借り手を登録し、既存の借り手を管理します。" />
 
       <div className="grid gap-8 lg:grid-cols-3">
         <div className="lg:col-span-1">
           <Card>
             <CardHeader>
-              <CardTitle>借入登録</CardTitle>
-              <CardDescription>新しい借り手の情報を入力してください。</CardDescription>
+              <CardTitle>借り手登録</CardTitle>
+              <CardDescription>新しい借り手の名前を入力してください。</CardDescription>
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-4">
@@ -137,49 +91,6 @@ export default function BorrowersPage() {
                   <Label htmlFor="borrower-name">借入者名</Label>
                   <Input id="borrower-name" type="text" placeholder="山田 太郎" value={name} onChange={e => setName(e.target.value)} required />
                 </div>
-                 <div className="space-y-2">
-                  <Label htmlFor="loan-amount">借入総額</Label>
-                  <Input id="loan-amount" type="number" placeholder="50000" value={totalLoanAmount} onChange={e => setTotalLoanAmount(Number(e.target.value))} required />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="start-date">開始日</Label>
-                   <Popover>
-                    <PopoverTrigger asChild>
-                      <Button
-                        variant={"outline"}
-                        className={cn(
-                          "w-full justify-start text-left font-normal",
-                          !startDate && "text-muted-foreground"
-                        )}
-                      >
-                        <CalendarIcon className="mr-2 h-4 w-4" />
-                        {startDate ? format(startDate, "PPP") : <span>日付を選択</span>}
-                      </Button>
-                    </PopoverTrigger>
-                    <PopoverContent className="w-auto p-0">
-                      <Calendar
-                        mode="single"
-                        selected={startDate}
-                        onSelect={setStartDate}
-                        initialFocus
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </div>
-                 <div className="space-y-2">
-                  <Label htmlFor="installments">返済回数</Label>
-                  <Input id="installments" type="number" placeholder="12" value={installments} onChange={e => setInstallments(Number(e.target.value))} min={1} required />
-                </div>
-
-                <div className="space-y-3 max-h-48 overflow-y-auto pr-2">
-                  <h4 className="font-semibold text-sm mb-2">返済予定</h4>
-                  {paymentHistory.map((p, i) => (
-                    <div key={i} className="flex items-center space-x-2">
-                      <span className="text-sm w-24">{i + 1}回目: {currencyFormatter.format(p.amount)}</span>
-                    </div>
-                  ))}
-                </div>
-
                 <Button type="submit" className="w-full btn-gradient">登録</Button>
               </form>
             </CardContent>
@@ -189,8 +100,8 @@ export default function BorrowersPage() {
         <div className="lg:col-span-2">
           <Card>
             <CardHeader>
-              <CardTitle>借入管理</CardTitle>
-              <CardDescription>既存の借り手の一覧と返済状況です。</CardDescription>
+              <CardTitle>借り手一覧</CardTitle>
+              <CardDescription>登録済みの借り手の一覧です。</CardDescription>
             </CardHeader>
             <CardContent>
               <Table>
