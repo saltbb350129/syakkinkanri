@@ -242,8 +242,8 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
                 <FormItem>
                   <FormLabel>借り手</FormLabel>
                    <div className="relative">
-                     <Combobox 
-                       {...field} 
+                     <Combobox
+                       value={field.value}
                        onChange={(value: string) => {
                           field.onChange(value)
                           const selectedBorrower = borrowers?.find(b => b.name === value);
@@ -256,6 +256,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
                                 placeholder="名前を検索または新規入力"
                                 displayValue={(name: string) => name}
                                 onChange={(event) => field.onChange(event.target.value)}
+                                onBlur={field.onBlur}
                                 autoComplete="off"
                             />
                             <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
@@ -263,7 +264,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
                             </Combobox.Button>
                         </div>
                         <ComboboxOptions className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-popover py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm">
-                        {uniqueBorrowerNames?.filter(name => name.toLowerCase().includes(field.value.toLowerCase())).map((name) => (
+                        {uniqueBorrowerNames?.filter(name => name.toLowerCase().includes(field.value?.toLowerCase() ?? '')).map((name) => (
                             <ComboboxOption
                             key={name}
                             value={name}
