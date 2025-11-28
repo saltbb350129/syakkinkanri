@@ -2,33 +2,82 @@
 
 import { useEffect, useState, useMemo } from 'react';
 import { useFirestore, useDoc, useMemoFirebase } from '@/firebase';
-import { doc, updateDoc } from 'firebase/firestore';
-import { useParams, notFound } from 'next/navigation';
+import { doc, updateDoc, deleteDoc } from 'firebase/firestore';
+import { useParams, notFound, useRouter } from 'next/navigation';
 import type { Borrower, Payment } from '@/lib/types';
-
+import { useForm, zodResolver, z } from '@/lib/forms';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Edit, Trash2 } from 'lucide-react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogFooter,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from '@/components/ui/form';
+import { Input } from '@/components/ui/input';
+
+const formSchema = z.object({
+  name: z.string().min(1, '名前は必須です。'),
+  totalLoanAmount: z.coerce.number().positive('借入総額は正の数である必要があります。'),
+  installments: z.coerce.number().int().min(1, '返済回数は1以上である必要があります。'),
+});
+
 
 export default function BorrowerDetailPage() {
   const params = useParams();
   const id = params.id as string;
   const db = useFirestore();
   const { toast } = useToast();
+  const router = useRouter();
+
+  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   
   const docRef = useMemoFirebase(() => db && id ? doc(db, 'borrowers', id) : null, [db, id]);
   const { data: borrower, isLoading, error } = useDoc<Borrower>(docRef);
 
   const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
+
+  const form = useForm<z.infer<typeof formSchema>>({
+    resolver: zodResolver(formSchema),
+  });
   
   useEffect(() => {
     if (borrower) {
       setPaymentHistory(borrower.paymentHistory);
+      form.reset({
+        name: borrower.name,
+        totalLoanAmount: borrower.totalLoanAmount,
+        installments: borrower.installments,
+      });
     }
-  }, [borrower]);
+  }, [borrower, form]);
   
   const outstandingBalance = useMemo(() => {
     if (!borrower) return 0;
@@ -42,7 +91,6 @@ export default function BorrowerDetailPage() {
     
     const newHistory = [...paymentHistory];
     newHistory[index].done = !newHistory[index].done;
-    
     setPaymentHistory(newHistory);
     
     const paidAmount = newHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
@@ -60,6 +108,30 @@ export default function BorrowerDetailPage() {
       const revertedHistory = [...paymentHistory];
       revertedHistory[index].done = !revertedHistory[index].done;
       setPaymentHistory(revertedHistory);
+    }
+  };
+
+  const handleUpdate = async (values: z.infer<typeof formSchema>) => {
+    if (!borrower || !docRef) return;
+
+    try {
+      await updateDoc(docRef, values);
+      toast({ title: '更新完了', description: '借り手情報を更新しました。'});
+      setIsEditDialogOpen(false);
+    } catch(e) {
+      toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。' });
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!docRef) return;
+    try {
+      await deleteDoc(docRef);
+      toast({ title: '削除完了', description: '借り手情報を削除しました。' });
+      router.push('/borrowers');
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'エラー', description: '削除に失敗しました。' });
+      setIsDeleteDialogOpen(false);
     }
   };
   
@@ -101,7 +173,7 @@ export default function BorrowerDetailPage() {
     )
   }
 
-  if (!borrower) {
+  if (error || !borrower) {
     notFound();
   }
 
@@ -110,7 +182,18 @@ export default function BorrowerDetailPage() {
       <PageHeader
         title={borrower.name}
         description={`借入総額: ${currencyFormatter.format(borrower.totalLoanAmount)}`}
-      />
+      >
+        <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setIsEditDialogOpen(true)}>
+                <Edit className="mr-2 h-4 w-4" />
+                編集
+            </Button>
+            <Button variant="destructive" onClick={() => setIsDeleteDialogOpen(true)}>
+                <Trash2 className="mr-2 h-4 w-4" />
+                削除
+            </Button>
+        </div>
+      </PageHeader>
       <Card>
         <CardHeader>
           <CardTitle>返済履歴</CardTitle>
@@ -145,6 +228,82 @@ export default function BorrowerDetailPage() {
           </Table>
         </CardContent>
       </Card>
+
+      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>借り手情報の編集</DialogTitle>
+                <DialogDescription>
+                    {borrower.name}さんの情報を編集します。
+                </DialogDescription>
+            </DialogHeader>
+            <Form {...form}>
+                <form onSubmit={form.handleSubmit(handleUpdate)} className="space-y-4">
+                     <FormField
+                        control={form.control}
+                        name="name"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>借入者名</FormLabel>
+                            <FormControl>
+                                <Input {...field} />
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                        />
+                    <FormField
+                        control={form.control}
+                        name="totalLoanAmount"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>借入総額</FormLabel>
+                            <FormControl>
+                                <Input type="number" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                        />
+                    <FormField
+                        control={form.control}
+                        name="installments"
+                        render={({ field }) => (
+                            <FormItem>
+                            <FormLabel>返済回数</FormLabel>
+                            <FormControl>
+                                <Input type="number" {...field} />
+                            </FormControl>
+                            <FormMessage />
+                            </FormItem>
+                        )}
+                        />
+                    <DialogFooter>
+                        <Button type="button" variant="ghost" onClick={() => setIsEditDialogOpen(false)}>キャンセル</Button>
+                        <Button type="submit" className="btn-gradient">更新</Button>
+                    </DialogFooter>
+                </form>
+            </Form>
+        </DialogContent>
+      </Dialog>
+
+
+      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>本当に削除しますか？</AlertDialogTitle>
+            <AlertDialogDescription>
+              この操作は元に戻せません。{borrower.name}さんのデータを完全に削除します。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>キャンセル</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDelete} className={buttonVariants({ variant: "destructive" })}>
+              削除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
