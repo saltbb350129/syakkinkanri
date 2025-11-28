@@ -32,7 +32,7 @@ export default function BorrowerDetailPage() {
   }
 
   // After loading, if there's an error or no borrower, show 404
-  if (!borrower) {
+  if (error || !borrower) {
     notFound();
   }
 
