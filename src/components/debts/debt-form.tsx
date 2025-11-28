@@ -231,8 +231,9 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
             {debt ? '借金の情報を編集します。' : '新しい借金の情報を入力してください。'}
           </DialogDescription>
         </DialogHeader>
+        <div className="overflow-y-auto px-6">
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4 overflow-y-auto p-6">
+          <form onSubmit={form.handleSubmit(onSubmit)} id="debt-form" className="space-y-4">
             <FormField
               control={form.control}
               name="borrowerName"
@@ -447,12 +448,13 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
             </FormItem>
           </form>
         </Form>
-        <DialogFooter className="p-6 pt-0">
+        </div>
+        <DialogFooter className="p-6 pt-4">
           <Button type="button" variant="ghost" onClick={() => setIsOpen(false)}>
             キャンセル
           </Button>
-          <Button type="submit" form="debt-form" className='btn-gradient' disabled={isUploading}>
-            {isUploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          <Button type="submit" form="debt-form" className='btn-gradient' disabled={form.formState.isSubmitting || isUploading}>
+            {(form.formState.isSubmitting || isUploading) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             保存
           </Button>
         </DialogFooter>
@@ -460,10 +462,3 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     </Dialog>
   );
 }
-
-const DebtFormWithId = ({ ...props }: DebtFormProps) => {
-    const formId = useMemo(() => `debt-form-${uuidv4()}`, []);
-    return <DebtForm {...props} />;
-};
-
-export { DebtFormWithId as DebtForm };
