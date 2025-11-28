@@ -58,7 +58,7 @@ export default function BorrowersPage() {
     e.preventDefault();
     if (!db || !name) return;
     
-    const outstandingBalance = paymentHistory.filter(p=>!p.done).reduce((acc, p) => acc + (p.amount || 0), 0);
+    const outstandingBalance = totalLoanAmount - paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
 
     try {
       await addDoc(collection(db, 'borrowers'), {
