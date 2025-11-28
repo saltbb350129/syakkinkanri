@@ -241,47 +241,51 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>借り手</FormLabel>
-                   <Combobox as="div" className="relative"
-                     {...field} 
-                     onChange={(value: string) => {
-                        field.onChange(value)
-                        const selectedBorrower = borrowers?.find(b => b.name === value);
-                        form.setValue('borrowerId', selectedBorrower?.id);
-                     }}
-                   >
-                      <ComboboxInput
-                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                        placeholder="名前を検索または新規入力"
-                        displayValue={(name: string) => name}
-                        onChange={(event) => field.onChange(event.target.value)}
-                        autoComplete="off"
-                      />
-                      <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
-                        <ChevronsUpDown className="h-4 w-4 text-gray-400" aria-hidden="true" />
-                      </Combobox.Button>
-                    <ComboboxOptions anchor="bottom" className="w-[var(--input-width)] rounded-md border bg-popover p-1 text-popover-foreground shadow-md mt-1">
-                      {uniqueBorrowerNames?.filter(name => name.toLowerCase().includes(field.value.toLowerCase())).map((name) => (
-                        <ComboboxOption
-                          key={name}
-                          value={name}
-                          className="group relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none data-[focus]:bg-accent data-[focus]:text-accent-foreground"
-                        >
-                           {({ selected }) => (
-                            <>
-                              <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                {name}
-                              </span>
-                              {selected ? (
-                                <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-primary">
-                                  <Check className="h-5 w-5" aria-hidden="true" />
+                   <div className="relative">
+                     <Combobox 
+                       {...field} 
+                       onChange={(value: string) => {
+                          field.onChange(value)
+                          const selectedBorrower = borrowers?.find(b => b.name === value);
+                          form.setValue('borrowerId', selectedBorrower?.id);
+                       }}
+                     >
+                        <div className="relative">
+                            <ComboboxInput
+                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                                placeholder="名前を検索または新規入力"
+                                displayValue={(name: string) => name}
+                                onChange={(event) => field.onChange(event.target.value)}
+                                autoComplete="off"
+                            />
+                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                <ChevronsUpDown className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                            </Combobox.Button>
+                        </div>
+                        <ComboboxOptions className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-popover py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm">
+                        {uniqueBorrowerNames?.filter(name => name.toLowerCase().includes(field.value.toLowerCase())).map((name) => (
+                            <ComboboxOption
+                            key={name}
+                            value={name}
+                            className="group relative cursor-default select-none py-2 pl-10 pr-4 text-popover-foreground data-[focus]:bg-accent data-[focus]:text-accent-foreground"
+                            >
+                            {({ selected }) => (
+                                <>
+                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                    {name}
                                 </span>
-                              ) : null}
-                            </>
-                          )}
-                        </ComboboxOption>
-                      ))}
-                    </ComboboxOptions>
-                  </Combobox>
+                                {selected ? (
+                                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-primary">
+                                    <Check className="h-5 w-5" aria-hidden="true" />
+                                    </span>
+                                ) : null}
+                                </>
+                            )}
+                            </ComboboxOption>
+                        ))}
+                        </ComboboxOptions>
+                    </Combobox>
+                   </div>
                   <FormMessage />
                 </FormItem>
               )}
