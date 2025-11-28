@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -52,7 +51,7 @@ export default function BorrowersPage() {
     e.preventDefault();
     if (!db || !name) return;
 
-    const outstandingBalance = paymentHistory.filter(p => !p.done).reduce((acc, p) => acc + p.amount, 0);
+    const outstandingBalance = totalLoanAmount - paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
 
     try {
       await addDoc(collection(db, 'borrowers'), {
@@ -76,10 +75,12 @@ export default function BorrowersPage() {
       toast({ variant: 'destructive', title: 'エラー', description: '登録に失敗しました。' });
     }
   };
-
+  
   const remainingBalance = useMemo(() => {
-    return paymentHistory.filter(p => !p.done).reduce((acc, p) => acc + (p.amount || 0), 0)
-  }, [paymentHistory]);
+    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
+    return totalLoanAmount - paidAmount;
+  }, [paymentHistory, totalLoanAmount]);
+
 
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
@@ -115,10 +116,7 @@ export default function BorrowersPage() {
                 </div>
 
                 <div className="font-bold pt-2">
-                  残高:
-                  {currencyFormatter.format(
-                    totalLoanAmount - paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0)
-                  )}
+                  残高: {currencyFormatter.format(remainingBalance)}
                 </div>
 
                 <Button type="submit" className="w-full btn-gradient">登録</Button>

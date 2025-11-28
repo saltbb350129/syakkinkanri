@@ -1,4 +1,3 @@
-
 'use client';
 
 import { useEffect, useState, useMemo } from 'react';
@@ -67,6 +66,11 @@ export default function BorrowerDetailPage() {
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
+    defaultValues: {
+      name: '',
+      totalLoanAmount: 0,
+      installments: 1,
+    }
   });
   
   useEffect(() => {
@@ -94,8 +98,7 @@ export default function BorrowerDetailPage() {
     newHistory[index].done = !newHistory[index].done;
     setPaymentHistory(newHistory);
     
-    const paidAmount = newHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
-    const newOutstandingBalance = borrower.totalLoanAmount - paidAmount;
+    const newOutstandingBalance = borrower.totalLoanAmount - newHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
     
     try {
         await updateDoc(docRef, {
