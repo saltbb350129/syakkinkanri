@@ -75,7 +75,7 @@ export default function BorrowerDetailPage() {
   
   useEffect(() => {
     if (borrower) {
-      setPaymentHistory(borrower.paymentHistory);
+      setPaymentHistory(borrower.paymentHistory || []);
       form.reset({
         name: borrower.name,
         totalLoanAmount: borrower.totalLoanAmount,
