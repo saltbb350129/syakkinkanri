@@ -2,15 +2,15 @@
 
 import { useParams } from 'next/navigation';
 import { useDoc, useCollection, useFirestore } from '@/firebase';
-import { doc, collection, deleteDoc, Query } from 'firebase/firestore';
+import { doc, collection, deleteDoc } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, File as FileIcon } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
-import { useMemo, useEffect, useState, useCallback } from 'react';
+import { useMemo, useState, useCallback } from 'react';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -26,17 +26,163 @@ import {
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from '@/components/ui/button';
 import { DebtForm } from '@/components/debts/debt-form';
+import { useIsMobile } from '@/hooks/use-mobile';
+import { Separator } from '@/components/ui/separator';
+
+const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
+
+const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void }) => (
+    <Card className="mt-8">
+    <CardContent className="pt-6">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>ステータス</TableHead>
+            <TableHead>借入額</TableHead>
+            <TableHead>未返済残高</TableHead>
+            <TableHead>借入理由</TableHead>
+            <TableHead>最終期日</TableHead>
+            <TableHead>借用書</TableHead>
+            <TableHead><span className="sr-only">アクション</span></TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {debts && debts.length > 0 ? (
+            debts.map((debt) => (
+              <TableRow key={debt.id}>
+                <TableCell>
+                  <Badge variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}>
+                    {debt.status}
+                  </Badge>
+                </TableCell>
+                <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
+                <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
+                <TableCell>{debt.loanReason || '-'}</TableCell>
+                <TableCell>{debt.dueDate}</TableCell>
+                <TableCell>
+                  {debt.loanAgreementUrl ? (
+                    <a href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
+                       <FileIcon className="h-5 w-5" />
+                    </a>
+                  ) : (
+                    '-'
+                  )}
+                </TableCell>
+                <TableCell className="text-right">
+                    <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                        <Button variant="ghost" className="h-8 w-8 p-0">
+                        <span className="sr-only">メニューを開く</span>
+                        <MoreHorizontal className="h-4 w-4" />
+                        </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => onEdit(debt)}>編集</DropdownMenuItem>
+                        <DropdownMenuItem 
+                        className="text-destructive"
+                        onClick={() => onDelete(debt)}
+                        >
+                        削除
+                        </DropdownMenuItem>
+                    </DropdownMenuContent>
+                    </DropdownMenu>
+                </TableCell>
+              </TableRow>
+            ))
+          ) : (
+            <TableRow>
+              <TableCell colSpan={7} className="text-center">
+                この借り手にはまだ借金がありません。
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+    </CardContent>
+  </Card>
+);
+
+const MobileDebtCards = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void }) => (
+    <div className="mt-6 space-y-4">
+        {debts && debts.length > 0 ? (
+            debts.map(debt => (
+                <Card key={debt.id} className="w-full">
+                    <CardHeader>
+                        <div className="flex justify-between items-start">
+                            <div>
+                                <Badge variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}>
+                                    {debt.status}
+                                </Badge>
+                                <CardTitle className="mt-2">{currencyFormatter.format(debt.amount)}</CardTitle>
+                                <CardDescription>
+                                    <span className="text-destructive font-medium">{currencyFormatter.format(debt.outstandingBalance)}</span>
+                                    {' '}未返済
+                                </CardDescription>
+                            </div>
+                            <DropdownMenu>
+                                <DropdownMenuTrigger asChild>
+                                    <Button variant="ghost" className="h-8 w-8 p-0">
+                                    <span className="sr-only">メニューを開く</span>
+                                    <MoreHorizontal className="h-4 w-4" />
+                                    </Button>
+                                </DropdownMenuTrigger>
+                                <DropdownMenuContent align="end">
+                                    <DropdownMenuItem onClick={() => onEdit(debt)}>編集</DropdownMenuItem>
+                                    <DropdownMenuItem 
+                                        className="text-destructive"
+                                        onClick={() => onDelete(debt)}
+                                    >
+                                        削除
+                                    </DropdownMenuItem>
+                                </DropdownMenuContent>
+                            </DropdownMenu>
+                        </div>
+                    </CardHeader>
+                    <CardContent>
+                         <div className="space-y-2 text-sm text-muted-foreground">
+                            <div className="flex justify-between">
+                                <span>借入理由:</span>
+                                <span>{debt.loanReason || '-'}</span>
+                            </div>
+                            <div className="flex justify-between">
+                                <span>最終期日:</span>
+                                <span>{debt.dueDate}</span>
+                            </div>
+                            <div className="flex justify-between items-center">
+                                <span>借用書:</span>
+                                {debt.loanAgreementUrl ? (
+                                    <a href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
+                                    <FileIcon className="h-5 w-5" />
+                                    </a>
+                                ) : (
+                                    <span>-</span>
+                                )}
+                            </div>
+                        </div>
+                    </CardContent>
+                </Card>
+            ))
+        ) : (
+             <Card className="mt-6">
+                <CardContent className="pt-6">
+                    <p className="text-center text-muted-foreground">この借り手にはまだ借金がありません。</p>
+                </CardContent>
+            </Card>
+        )}
+    </div>
+);
 
 export default function BorrowerDetailPage() {
   const { borrowerId } = useParams();
   const db = useFirestore();
-  const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
+  const isMobile = useIsMobile();
+  
 
   // Dialog states
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: (Partial<Debt> & { borrowerId: string }) | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
 
-  // Memoized Firestore references to prevent re-renders
+  // Memoized Firestore references
   const borrowerDocRef = useMemo(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
   const debtsQuery = useMemo(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId]);
   const allBorrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
@@ -136,74 +282,11 @@ export default function BorrowerDetailPage() {
         />
       </div>
 
-       <Card className="mt-8">
-        <CardContent className="pt-6">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>ステータス</TableHead>
-                <TableHead>借入額</TableHead>
-                <TableHead>未返済残高</TableHead>
-                <TableHead>借入理由</TableHead>
-                <TableHead>最終期日</TableHead>
-                <TableHead>借用書</TableHead>
-                <TableHead><span className="sr-only">アクション</span></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {debts && debts.length > 0 ? (
-                debts.map((debt) => (
-                  <TableRow key={debt.id}>
-                    <TableCell>
-                      <Badge variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}>
-                        {debt.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
-                    <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
-                    <TableCell>{debt.loanReason || '-'}</TableCell>
-                    <TableCell>{debt.dueDate}</TableCell>
-                    <TableCell>
-                      {debt.loanAgreementUrl ? (
-                        <a href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
-                           <FileIcon className="h-5 w-5" />
-                        </a>
-                      ) : (
-                        '-'
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                        <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0">
-                            <span className="sr-only">メニューを開く</span>
-                            <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => openEditDialog(debt)}>編集</DropdownMenuItem>
-                            <DropdownMenuItem 
-                            className="text-destructive"
-                            onClick={() => openDeleteDialog(debt)}
-                            >
-                            削除
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                        </DropdownMenu>
-                    </TableCell>
-                  </TableRow>
-                ))
-              ) : (
-                <TableRow>
-                  <TableCell colSpan={7} className="text-center">
-                    この借り手にはまだ借金がありません。
-                  </TableCell>
-                </TableRow>
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+       { isMobile ? (
+            <MobileDebtCards debts={debts || []} onEdit={openEditDialog} onDelete={openDeleteDialog} />
+       ) : (
+            <DesktopDebtTable debts={debts || []} onEdit={openEditDialog} onDelete={openDeleteDialog} />
+       )}
 
       <DebtForm
         isOpen={dialogState.open}

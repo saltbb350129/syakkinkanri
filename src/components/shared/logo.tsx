@@ -1,31 +1,54 @@
 'use client';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from '../ui/button';
-import { Edit2 } from 'lucide-react';
+import { Edit2, Loader2 } from 'lucide-react';
+import { getStorage, ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage';
+
+const LOGO_STORAGE_PATH = 'app-assets/logo.png';
 
 export default function Logo() {
-  const [logo, setLogo] = useState<string | null>(null);
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const storage = getStorage();
+
+  const fetchLogo = useCallback(async () => {
+    setIsLoading(true);
+    try {
+      const logoRef = ref(storage, LOGO_STORAGE_PATH);
+      const url = await getDownloadURL(logoRef);
+      // Add a timestamp to break the cache when a new logo is uploaded
+      setLogoUrl(`${url}?t=${new Date().getTime()}`);
+    } catch (error: any) {
+      if (error.code === 'storage/object-not-found') {
+        setLogoUrl(null); // No logo exists
+      } else {
+        console.error('Error fetching logo:', error);
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [storage]);
 
   useEffect(() => {
-    // クライアントサイドでのみlocalStorageからロゴを読み込む
-    const savedLogo = localStorage.getItem('app-logo');
-    if (savedLogo) {
-      setLogo(savedLogo);
-    }
-  }, []);
+    fetchLogo();
+  }, [fetchLogo]);
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = reader.result as string;
-        setLogo(base64String);
-        // ローカルストレージに保存
-        localStorage.setItem('app-logo', base64String);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+
+    setIsUploading(true);
+    try {
+      const logoRef = ref(storage, LOGO_STORAGE_PATH);
+      await uploadBytes(logoRef, file);
+      // After upload, fetch the new URL to update the display
+      await fetchLogo();
+    } catch (error) {
+      console.error('Error uploading logo:', error);
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -36,25 +59,29 @@ export default function Logo() {
   return (
     <div className="flex items-center gap-2 p-2">
       <div className="group relative h-10 w-10 rounded-lg flex items-center justify-center border-2 border-dashed">
-        {logo ? (
-          <img src={logo} alt="logo" className="h-full w-full object-cover rounded-lg" />
+        {isLoading || isUploading ? (
+          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+        ) : logoUrl ? (
+          <img src={logoUrl} alt="logo" className="h-full w-full object-cover rounded-lg" />
         ) : (
           <span className="text-xs text-muted-foreground text-center">ロゴ</span>
         )}
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute inset-0 h-full w-full bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center rounded-lg"
-          onClick={handleEditClick}
-        >
-          <Edit2 className="h-5 w-5 text-white" />
-        </Button>
+        {!isUploading && !isLoading && (
+          <Button
+            variant="ghost"
+            size="icon"
+            className="absolute inset-0 h-full w-full bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center rounded-lg"
+            onClick={handleEditClick}
+          >
+            <Edit2 className="h-5 w-5 text-white" />
+          </Button>
+        )}
       </div>
       <input
         type="file"
         ref={fileInputRef}
         onChange={handleImageChange}
-        accept="image/*"
+        accept="image/png, image/jpeg, image/gif, image/webp"
         className="hidden"
       />
       <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-300 via-gray-500 to-gray-700 bg-clip-text text-transparent group-data-[collapsible=icon]:hidden">
