@@ -27,14 +27,14 @@ import { buttonVariants } from '@/components/ui/button';
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const debtsCollection = useMemoFirebase(() => collection(db, 'debts'), [db]);
+  const debtsCollection = useMemoFirebase(() => db ? collection(db, 'debts'): null, [db]);
   const { data: debts } = useCollection<Debt>(debtsCollection);
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: Debt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debtId?: string }>({ open: false });
 
   const handleDelete = async (debtId?: string) => {
-    if (!debtId) return;
+    if (!debtId || !db) return;
 
     const debtDoc = doc(db, 'debts', debtId);
     await deleteDoc(debtDoc);

@@ -93,6 +93,88 @@
         "method"
       ]
     },
+    "Debt": {
+      "title": "Debt",
+      "type": "object",
+      "description": "Represents a single debt obligation from a borrower.",
+      "properties": {
+        "borrowerId": {
+          "type": "string",
+          "description": "The ID of the borrower associated with this debt."
+        },
+        "borrowerName": {
+          "type": "string",
+          "description": "The name of the borrower (denormalized for easy display)."
+        },
+        "amount": {
+          "type": "number",
+          "description": "The principal amount of the debt."
+        },
+        "interestRate": {
+          "type": "number",
+          "description": "The annual interest rate for the debt."
+        },
+        "issueDate": {
+          "type": "string",
+          "format": "date",
+          "description": "The date the debt was issued."
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "アクティブ",
+            "完済",
+            "延滞"
+          ],
+          "description": "The current status of the debt."
+        },
+        "outstandingBalance": {
+          "type": "number",
+          "description": "The remaining amount to be paid."
+        },
+        "dueDate": {
+          "type": "string",
+          "format": "date",
+          "description": "The final due date for the debt."
+        },
+        "loanReason": {
+          "type": "string",
+          "description": "The reason for the loan."
+        },
+        "installments": {
+          "type": "number",
+          "description": "Total number of installments."
+        },
+        "repayments": {
+          "type": "array",
+          "description": "An array tracking the status of each installment.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "paid": {
+                "type": "boolean"
+              },
+              "date": {
+                "type": "string",
+                "format": "date-time"
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "borrowerId",
+        "borrowerName",
+        "amount",
+        "interestRate",
+        "issueDate",
+        "status",
+        "outstandingBalance",
+        "dueDate",
+        "installments",
+        "repayments"
+      ]
+    },
     "LoanAgreement": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "title": "LoanAgreement",
@@ -151,21 +233,17 @@
         }
       },
       {
-        "path": "/borrowers/{borrowerId}/payments/{paymentId}",
+        "path": "/debts/{debtId}",
         "definition": {
-          "entityName": "Payment",
+          "entityName": "Debt",
           "schema": {
-            "$ref": "#/backend/entities/Payment"
+            "$ref": "#/backend/entities/Debt"
           },
-          "description": "Stores payment information for each borrower.  A subcollection of the borrowers collection.",
+          "description": "Stores individual debt records. Each document is a separate loan, linked to a borrower by borrowerId.",
           "params": [
             {
-              "name": "borrowerId",
-              "description": "The unique identifier for the borrower."
-            },
-            {
-              "name": "paymentId",
-              "description": "The unique identifier for the payment."
+              "name": "debtId",
+              "description": "The unique identifier for the debt record."
             }
           ]
         }
@@ -190,4 +268,3 @@
     "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently, prioritizing authorization independence and query performance.  The core entity is the `Borrower`. Each borrower has a `LoanAgreement` which contains the document URL.  Payments are stored as a subcollection for each borrower. This enables efficient querying and management of payments related to a specific borrower, especially when combined with Firestore's indexing capabilities. By storing payment data within subcollections, the design avoids large document sizes and simplifies data retrieval for borrower-specific payment histories.\n\nAuthorization Independence is achieved by ensuring that all necessary authorization data is available within each document. Roles and permissions are not dependent on retrieving parent documents.  Specifically, since there is no user management requirement, all the data is accessible to the application.  If user-based access was required, a `members` map should be added to the Borrower object to define access and roles for each borrower record.\n\nQAPs (Rules Are Not Filters) are supported through structural segregation. Each collection serves a distinct purpose with well-defined security requirements. This prevents the need for complex filtering in security rules, as each collection inherently contains data that adheres to its specific access policies. The segregation of payments into subcollections also allows for efficient `list` operations, as queries can be scoped to a specific borrower's payments without scanning unrelated data."
   }
 }
-    

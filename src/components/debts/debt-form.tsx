@@ -26,7 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { Borrower, Debt, Repayment } from '@/lib/types';
+import { Borrower, Debt } from '@/lib/types';
 import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useEffect } from 'react';
@@ -53,7 +53,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
   const db = useFirestore();
   const { toast } = useToast();
   
-  const borrowersCollection = useMemoFirebase(() => collection(db, 'borrowers'), [db]);
+  const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers'): null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
 
   const form = useForm<z.infer<typeof formSchema>>({
@@ -90,6 +90,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
   }, [debt, form, isOpen]);
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
+    if (!db) return;
     const borrower = borrowers?.find(b => b.id === values.borrowerId);
     if (!borrower) {
         toast({ variant: 'destructive', title: 'エラー', description: '選択された借り手が見つかりません。'});
@@ -112,7 +113,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
         });
       } else {
         // Add new debt
-        const repayments: Repayment[] = Array(values.installments).fill({ paid: false });
+        const repayments = Array(values.installments).fill({ paid: false });
 
         const newDebt = {
             ...values,
