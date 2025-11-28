@@ -9,21 +9,26 @@ import {
   SidebarMenuButton,
   SidebarFooter,
   SidebarSeparator,
+  SidebarGroup,
+  SidebarGroupLabel,
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
   Landmark,
   AlertTriangle,
-  User,
   LogOut,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth } from '@/firebase';
+import { useAuth, useCollection, useFirestore } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
+import { collection } from 'firebase/firestore';
+import type { Borrower } from '@/lib/types';
+import { useState, useEffect } from 'react';
+import { Query } from 'firebase/firestore';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -34,7 +39,18 @@ const navItems = [
 export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
+  const db = useFirestore();
   const router = useRouter();
+
+  const [borrowersQuery, setBorrowersQuery] = useState<Query | null>(null);
+
+  useEffect(() => {
+    if (db) {
+      setBorrowersQuery(collection(db, 'borrowers'));
+    }
+  }, [db]);
+
+  const { data: borrowers } = useCollection<Borrower>(borrowersQuery);
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -52,7 +68,7 @@ export function AppSidebar() {
             <SidebarMenuItem key={item.href}>
                 <SidebarMenuButton
                   asChild
-                  isActive={pathname.startsWith(item.href)}
+                  isActive={pathname.startsWith(item.href) && item.href !== '/'}
                   tooltip={{ children: item.label }}
                   className={pathname.startsWith(item.href) ? 'btn-gradient' : ''}
                 >
@@ -64,6 +80,30 @@ export function AppSidebar() {
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
+        <SidebarSeparator />
+        <SidebarGroup>
+          <SidebarGroupLabel className="flex items-center">
+            <Users className="mr-2" />
+            <span>借り手</span>
+          </SidebarGroupLabel>
+          <SidebarMenu>
+            {borrowers?.map((borrower) => (
+              <SidebarMenuItem key={borrower.id}>
+                <SidebarMenuButton
+                  asChild
+                  size="sm"
+                  isActive={pathname === `/borrowers/${borrower.id}`}
+                  className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
+                  tooltip={{ children: borrower.name }}
+                >
+                  <Link href={`/borrowers/${borrower.id}`}>
+                    <span className="truncate">{borrower.name}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="items-center">
         <Button onClick={handleLogout} variant="ghost" className="w-full justify-start group-data-[collapsible=icon]:justify-center">
