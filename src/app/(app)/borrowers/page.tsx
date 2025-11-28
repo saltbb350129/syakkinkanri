@@ -2,16 +2,27 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { useFirestore, useCollection, useMemoFirebase } from '@/firebase';
-import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, serverTimestamp, deleteDoc, doc } from 'firebase/firestore';
 import Link from 'next/link';
 import { Borrower, Payment } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Trash2 } from 'lucide-react';
 
 export default function BorrowersPage() {
   const db = useFirestore();
@@ -20,16 +31,14 @@ export default function BorrowersPage() {
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowersData } = useCollection<Borrower>(borrowersCollection);
   
-  // Filter out the specific borrowers
-  const borrowers = useMemo(() => {
-    const namesToExclude = ['冨田 光樹', '佐藤 淳'];
-    return borrowersData?.filter(b => !namesToExclude.includes(b.name)) || [];
-  }, [borrowersData]);
+  const borrowers = borrowersData || [];
 
   const [name, setName] = useState('');
   const [totalLoanAmount, setTotalLoanAmount] = useState(0);
   const [installments, setInstallments] = useState(1);
   const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
+
+  const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; borrower?: Borrower | null }>({ open: false, borrower: null });
 
   useEffect(() => {
     if (installments > 0) {
@@ -82,6 +91,18 @@ export default function BorrowersPage() {
     }
   };
   
+  const handleDelete = async (borrowerId?: string) => {
+    if (!borrowerId || !db) return;
+    try {
+      await deleteDoc(doc(db, 'borrowers', borrowerId));
+      toast({ title: '削除完了', description: '借り手情報を削除しました。' });
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'エラー', description: '削除に失敗しました。' });
+    } finally {
+        setDeleteDialogState({ open: false, borrower: null });
+    }
+  };
+
   const remainingBalance = useMemo(() => {
     const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
     return totalLoanAmount - paidAmount;
@@ -143,7 +164,8 @@ export default function BorrowersPage() {
                   <TableRow>
                     <TableHead>名前</TableHead>
                     <TableHead>借入総額</TableHead>
-                    <TableHead className="text-right">残高</TableHead>
+                    <TableHead>残高</TableHead>
+                    <TableHead className="text-right">アクション</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -155,7 +177,13 @@ export default function BorrowersPage() {
                         </Link>
                       </TableCell>
                       <TableCell>{currencyFormatter.format(b.totalLoanAmount)}</TableCell>
-                      <TableCell className="text-right">{currencyFormatter.format(b.outstandingBalance)}</TableCell>
+                      <TableCell>{currencyFormatter.format(b.outstandingBalance)}</TableCell>
+                      <TableCell className="text-right">
+                        <Button variant="ghost" size="icon" onClick={() => setDeleteDialogState({ open: true, borrower: b})}>
+                            <Trash2 className="h-4 w-4 text-destructive"/>
+                            <span className="sr-only">削除</span>
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -164,6 +192,22 @@ export default function BorrowersPage() {
           </Card>
         </div>
       </div>
+      <AlertDialog open={deleteDialogState.open} onOpenChange={(open) => setDeleteDialogState({ open, borrower: null })}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>本当に削除しますか？</AlertDialogTitle>
+            <AlertDialogDescription>
+              この操作は元に戻せません。{deleteDialogState.borrower?.name}さんのデータを完全に削除します。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>キャンセル</AlertDialogCancel>
+            <AlertDialogAction onClick={() => handleDelete(deleteDialogState.borrower?.id)} className={buttonVariants({ variant: "destructive" })}>
+              削除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </>
   );
 }
