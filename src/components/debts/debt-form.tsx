@@ -27,15 +27,16 @@ import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, Command
 import { Calendar } from '@/components/ui/calendar';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { Borrower, Debt } from '@/lib/types';
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { useCallback, useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { CalendarIcon, Check, ChevronsUpDown, UploadCloud, File as FileIcon, Loader2, XCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useDropzone } from 'react-dropzone';
 import { v4 as uuidv4 } from 'uuid';
+import * as PopoverPrimitive from '@radix-ui/react-popover';
 
 const formSchema = z.object({
   borrowerName: z.string().min(1, { message: '借り手を選択または入力してください。' }),
@@ -58,6 +59,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
   const db = useFirestore();
   const storage = getStorage();
   const { toast } = useToast();
+  const containerRef = useRef<HTMLDivElement>(null);
   
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers'): null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
@@ -222,7 +224,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
-      <DialogContent className="sm:max-w-[425px]">
+      <DialogContent className="sm:max-w-[425px]" ref={containerRef}>
         <DialogHeader>
           <DialogTitle>{debt ? '借金の編集' : '新しい借金の追加'}</DialogTitle>
           <DialogDescription>
@@ -237,7 +239,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
               render={({ field }) => (
                 <FormItem className="flex flex-col">
                   <FormLabel>借り手</FormLabel>
-                   <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+                   <PopoverPrimitive.Root open={popoverOpen} onOpenChange={setPopoverOpen} modal={false}>
                         <PopoverTrigger asChild>
                             <FormControl>
                                 <Button
@@ -257,45 +259,61 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
                                 </Button>
                             </FormControl>
                         </PopoverTrigger>
-                        <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
-                            <Command>
-                                <CommandInput 
-                                    placeholder="名前を検索または新規入力..."
-                                    onValueChange={(search) => {
-                                        // Allow free text input
-                                        if (!borrowerOptions.some(b => b.label.toLowerCase() === search.toLowerCase())) {
-                                            field.onChange(search)
-                                        }
-                                    }}
-                                />
-                                <CommandList>
-                                <CommandEmpty>借り手が見つかりません。新規作成します。</CommandEmpty>
-                                <CommandGroup>
-                                    {borrowerOptions.map((borrower) => (
-                                    <CommandItem
-                                        value={borrower.label}
-                                        key={borrower.value}
-                                        onSelect={(currentValue) => {
-                                            form.setValue("borrowerName", currentValue === field.value ? "" : currentValue)
-                                            const selected = borrowers?.find(b => b.name.toLowerCase() === currentValue.toLowerCase());
-                                            form.setValue("borrowerId", selected?.id);
-                                            setPopoverOpen(false)
+                        <PopoverPortal container={containerRef.current}>
+                            <PopoverContent className="w-[--radix-popover-trigger-width] p-0" align="start">
+                                <Command 
+                                  filter={(value, search) => {
+                                      if (value.toLowerCase().includes(search.toLowerCase())) return 1
+                                      return 0
+                                  }}
+                                >
+                                    <CommandInput 
+                                        placeholder="名前を検索または新規入力..."
+                                        value={field.value}
+                                        onValueChange={(search) => {
+                                            field.onChange(search);
+                                            if (!popoverOpen) setPopoverOpen(true);
                                         }}
-                                    >
-                                        <Check
-                                        className={cn(
-                                            "mr-2 h-4 w-4",
-                                            borrower.label.toLowerCase() === field.value?.toLowerCase() ? "opacity-100" : "opacity-0"
-                                        )}
-                                        />
-                                        {borrower.label}
-                                    </CommandItem>
-                                    ))}
-                                </CommandGroup>
-                                </CommandList>
-                            </Command>
-                        </PopoverContent>
-                    </Popover>
+                                    />
+                                    <CommandList>
+                                    <CommandEmpty>
+                                        <CommandItem
+                                            onSelect={() => {
+                                                form.setValue("borrowerName", field.value)
+                                                form.setValue("borrowerId", undefined)
+                                                setPopoverOpen(false)
+                                            }}
+                                            >
+                                            `{field.value}` を新規作成
+                                        </CommandItem>
+                                    </CommandEmpty>
+                                    <CommandGroup>
+                                        {borrowerOptions.map((borrower) => (
+                                        <CommandItem
+                                            value={borrower.label}
+                                            key={borrower.value}
+                                            onSelect={(currentValue) => {
+                                                const selectedBorrower = borrowers?.find(b => b.name.toLowerCase() === currentValue.toLowerCase());
+                                                form.setValue("borrowerName", selectedBorrower?.name || '');
+                                                form.setValue("borrowerId", selectedBorrower?.id);
+                                                setPopoverOpen(false)
+                                            }}
+                                        >
+                                            <Check
+                                            className={cn(
+                                                "mr-2 h-4 w-4",
+                                                borrower.label.toLowerCase() === field.value?.toLowerCase() ? "opacity-100" : "opacity-0"
+                                            )}
+                                            />
+                                            {borrower.label}
+                                        </CommandItem>
+                                        ))}
+                                    </CommandGroup>
+                                    </CommandList>
+                                </Command>
+                            </PopoverContent>
+                        </PopoverPortal>
+                    </PopoverPrimitive.Root>
                   <FormMessage />
                 </FormItem>
               )}
