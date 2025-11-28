@@ -23,11 +23,12 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger, PopoverPortal } from '@/components/ui/popover';
+import * as PopoverPrimitive from '@radix-ui/react-popover';
 import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Calendar } from '@/components/ui/calendar';
 import { useCollection, useFirestore } from '@/firebase';
 import { Borrower, Debt } from '@/lib/types';
-import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc, Query } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { CalendarIcon, Check, ChevronsUpDown, UploadCloud, File as FileIcon, Loader2, XCircle } from 'lucide-react';
@@ -36,7 +37,6 @@ import { cn } from '@/lib/utils';
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useDropzone } from 'react-dropzone';
 import { v4 as uuidv4 } from 'uuid';
-import * as PopoverPrimitive from '@radix-ui/react-popover';
 
 const formSchema = z.object({
   borrowerName: z.string().min(1, { message: '借り手を選択または入力してください。' }),
@@ -61,14 +61,20 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
   const { toast } = useToast();
   const containerRef = useRef<HTMLDivElement>(null);
   
-  const borrowersCollection = useMemo(() => db ? collection(db, 'borrowers'): null, [db]);
+  const [borrowersCollection, setBorrowersCollection] = useState<Query | null>(null);
+
+  useEffect(() => {
+    if (db) {
+      setBorrowersCollection(collection(db, 'borrowers'));
+    }
+  }, [db]);
+  
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
   
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [existingAgreementUrl, setExistingAgreementUrl] = useState<string | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
-
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
@@ -231,10 +237,9 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
             {debt ? '借金の情報を編集します。' : '新しい借金の情報を入力してください。'}
           </DialogDescription>
         </DialogHeader>
-        <div className="overflow-y-auto">
-          <div className="px-6">
+        <div className="overflow-y-auto px-6">
             <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} id={`debt-form-${useMemo(() => uuidv4(), [])}`} className="space-y-4">
+              <form onSubmit={form.handleSubmit(onSubmit)} id="debt-form" className="space-y-4">
                  <FormField
                   control={form.control}
                   name="borrowerName"
@@ -450,12 +455,11 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
               </form>
             </Form>
           </div>
-        </div>
         <DialogFooter className="p-6 pt-4 border-t">
           <Button type="button" variant="ghost" onClick={() => setIsOpen(false)}>
             キャンセル
           </Button>
-          <Button type="submit" form={`debt-form-${useMemo(() => uuidv4(), [])}`} className='btn-gradient' disabled={form.formState.isSubmitting || isUploading}>
+          <Button type="submit" form="debt-form" className='btn-gradient' disabled={form.formState.isSubmitting || isUploading}>
             {(form.formState.isSubmitting || isUploading) && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
             保存
           </Button>
@@ -464,3 +468,5 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     </Dialog>
   );
 }
+
+    
