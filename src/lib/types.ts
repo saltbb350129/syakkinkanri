@@ -6,14 +6,13 @@ export type Payment = {
 };
 
 export type Borrower = {
-  id?: string;
+  id: string; // id is now mandatory
   name: string;
 };
 
 export type Debt = {
   id: string;
-  borrowerId: string;
-  borrowerName: string; 
+  // borrowerId and borrowerName are removed, as they are implicit in the subcollection structure
   amount: number;
   fee: number;
   issueDate: string; 
@@ -33,5 +32,3 @@ export type DelinquencyAlert = {
   dueDate: string;
   contactInfo: string;
 };
-
-    

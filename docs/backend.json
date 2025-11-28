@@ -64,16 +64,8 @@
     "Debt": {
       "title": "Debt",
       "type": "object",
-      "description": "Represents a single debt obligation from a borrower.",
+      "description": "Represents a single debt obligation from a borrower, stored as a subcollection under a borrower.",
       "properties": {
-        "borrowerId": {
-          "type": "string",
-          "description": "The ID of the borrower associated with this debt."
-        },
-        "borrowerName": {
-          "type": "string",
-          "description": "The name of the borrower (denormalized for easy display)."
-        },
         "amount": {
           "type": "number",
           "description": "The principal amount of the debt."
@@ -136,8 +128,6 @@
         }
       },
       "required": [
-        "borrowerId",
-        "borrowerName",
         "amount",
         "fee",
         "issueDate",
@@ -202,26 +192,28 @@
               "name": "borrowerId",
               "description": "The unique identifier for the borrower."
             }
-          ]
-        }
-      },
-      {
-        "path": "/debts/{debtId}",
-        "definition": {
-          "entityName": "Debt",
-          "schema": {
-            "$ref": "#/backend/entities/Debt"
-          },
-          "description": "Stores individual debt records. Each document is a separate loan, linked to a borrower by borrowerId.",
-          "params": [
+          ],
+          "subcollections": [
             {
-              "name": "debtId",
-              "description": "The unique identifier for the debt record."
+              "path": "debts/{debtId}",
+              "definition": {
+                "entityName": "Debt",
+                "schema": {
+                  "$ref": "#/backend/entities/Debt"
+                },
+                "description": "Stores individual debt records for a specific borrower. Each document is a separate loan.",
+                "params": [
+                  {
+                    "name": "debtId",
+                    "description": "The unique identifier for the debt record."
+                  }
+                ]
+              }
             }
           ]
         }
       }
     ],
-    "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently. The core entities are `Borrower` and `Debt`. `Borrowers` collection stores only the profile of the person. The `Debts` collection stores individual loan records, linked to a borrower via `borrowerId`. This separation allows a single borrower to have multiple, distinct debts, each with its own reason, terms, and repayment schedule. Loan agreements are stored in Firebase Storage, and their URLs are saved within the corresponding `Debt` document, creating a direct link between a specific loan and its legal document."
+    "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently. The core entity is `Borrower`. Each borrower document can contain a `debts` subcollection. This allows a single borrower to have multiple, distinct debts, each with its own reason, terms, and repayment schedule, which is a more scalable and organized approach. Loan agreements are stored in Firebase Storage, and their URLs are saved within the corresponding `Debt` document."
   }
 }
