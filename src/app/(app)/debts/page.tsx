@@ -23,15 +23,28 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from '@/components/ui/button';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
+  const router = useRouter();
   const debtsCollection = useMemoFirebase(() => db ? collection(db, 'debts'): null, [db]);
   const { data: debts } = useCollection<Debt>(debtsCollection);
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: Debt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debtId?: string }>({ open: false });
+  
+  const handleRowClick = (debtId: string) => {
+    // This is a placeholder for navigating to a detail page, which is not yet implemented.
+    // For now, it can open the edit dialog.
+    // router.push(`/debts/${debtId}`);
+    const debt = debts?.find(d => d.id === debtId);
+    if (debt) {
+        setDialogState({ open: true, debt: debt });
+    }
+  };
 
   const handleDelete = async (debtId?: string) => {
     if (!debtId || !db) return;
@@ -40,6 +53,16 @@ export default function DebtsPage() {
     await deleteDoc(debtDoc);
     setDeleteDialogState({ open: false });
   };
+  
+  const openEditDialog = (e: React.MouseEvent, debt: Debt) => {
+    e.stopPropagation(); // Prevent row click from firing
+    setDialogState({ open: true, debt });
+  }
+
+  const openDeleteDialog = (e: React.MouseEvent, debtId: string) => {
+    e.stopPropagation(); // Prevent row click from firing
+    setDeleteDialogState({ open: true, debtId });
+  }
 
   return (
     <>
@@ -67,31 +90,49 @@ export default function DebtsPage() {
             </TableHeader>
             <TableBody>
               {debts?.map((debt) => (
-                <TableRow key={debt.id}>
-                  <TableCell className="font-medium">{debt.borrowerName}</TableCell>
-                  <TableCell>
-                    <Badge 
-                      variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}
-                    >
-                      {debt.status}
-                    </Badge>
+                <TableRow key={debt.id} className="cursor-pointer hover:bg-muted/50">
+                  <TableCell className="font-medium">
+                    <Link href={`/debts/${debt.id}`} className="block w-full h-full">
+                        {debt.borrowerName}
+                    </Link>
                   </TableCell>
-                  <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
-                  <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
-                  <TableCell>{debt.dueDate}</TableCell>
+                  <TableCell>
+                     <Link href={`/debts/${debt.id}`} className="block w-full h-full">
+                        <Badge 
+                          variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}
+                        >
+                          {debt.status}
+                        </Badge>
+                     </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Link href={`/debts/${debt.id}`} className="block w-full h-full">
+                        {currencyFormatter.format(debt.amount)}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Link href={`/debts/${debt.id}`} className="block w-full h-full">
+                        {currencyFormatter.format(debt.outstandingBalance)}
+                    </Link>
+                  </TableCell>
+                  <TableCell>
+                    <Link href={`/debts/${debt.id}`} className="block w-full h-full">
+                        {debt.dueDate}
+                    </Link>
+                  </TableCell>
                   <TableCell className="text-right">
                     <DropdownMenu>
                       <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="h-8 w-8 p-0">
+                        <Button variant="ghost" className="h-8 w-8 p-0" onClick={(e) => e.stopPropagation()}>
                           <span className="sr-only">メニューを開く</span>
                           <MoreHorizontal className="h-4 w-4" />
                         </Button>
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => setDialogState({ open: true, debt })}>編集</DropdownMenuItem>
+                        <DropdownMenuItem onClick={(e) => openEditDialog(e, debt)}>編集</DropdownMenuItem>
                         <DropdownMenuItem 
                           className="text-destructive"
-                          onClick={() => setDeleteDialogState({ open: true, debtId: debt.id })}
+                          onClick={(e) => openDeleteDialog(e, debt.id)}
                         >
                           削除
                         </DropdownMenuItem>
