@@ -1,8 +1,9 @@
 'use client';
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { Button } from '../ui/button';
 import { Edit2, Loader2 } from 'lucide-react';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { getStorage, ref, uploadBytes, getDownloadURL, Storage } from 'firebase/storage';
+import { useFirebase } from '@/firebase';
 
 const LOGO_STORAGE_PATH = 'app-assets/logo.png';
 
@@ -11,40 +12,58 @@ export default function Logo() {
   const [isLoading, setIsLoading] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const storage = getStorage();
+  
+  // Get firebase services availability from the provider
+  const { areServicesAvailable } = useFirebase();
 
-  const fetchLogo = useCallback(async () => {
+  // Memoize the storage instance, so it's stable.
+  // It will be null until firebase is ready.
+  const storage = useMemo(() => {
+    if (areServicesAvailable) {
+      return getStorage();
+    }
+    return null;
+  }, [areServicesAvailable]);
+
+  const fetchLogo = useCallback(async (storageInstance: Storage) => {
     setIsLoading(true);
     try {
-      const logoRef = ref(storage, LOGO_STORAGE_PATH);
+      const logoRef = ref(storageInstance, LOGO_STORAGE_PATH);
       const url = await getDownloadURL(logoRef);
       // Add a timestamp to break the cache when a new logo is uploaded
       setLogoUrl(`${url}?t=${new Date().getTime()}`);
     } catch (error: any) {
       if (error.code === 'storage/object-not-found') {
-        setLogoUrl(null); // No logo exists
+        setLogoUrl(null); // No logo exists, this is not an error state.
       } else {
         console.error('Error fetching logo:', error);
+        setLogoUrl(null); // Set to null on other errors
       }
     } finally {
       setIsLoading(false);
     }
-  }, [storage]);
+  }, []);
 
+  // Effect to fetch the logo only when storage is available.
   useEffect(() => {
-    fetchLogo();
-  }, [fetchLogo]);
+    if (storage) {
+      fetchLogo(storage);
+    } else {
+      // If storage is not available (yet), stay in loading state.
+      setIsLoading(true);
+    }
+  }, [storage, fetchLogo]);
 
   const handleImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
+    if (!file || !storage) return;
 
     setIsUploading(true);
     try {
       const logoRef = ref(storage, LOGO_STORAGE_PATH);
       await uploadBytes(logoRef, file);
       // After upload, fetch the new URL to update the display
-      await fetchLogo();
+      await fetchLogo(storage);
     } catch (error) {
       console.error('Error uploading logo:', error);
     } finally {
