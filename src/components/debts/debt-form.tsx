@@ -26,7 +26,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { Borrower, Debt } from '@/lib/types';
-import { addDoc, collection, doc, serverTimestamp, updateDoc, getDocs, query, where, writeBatch } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useCallback, useEffect, useState, useMemo } from 'react';
 import { CalendarIcon, Check, ChevronsUpDown, UploadCloud, File as FileIcon, Loader2, XCircle } from 'lucide-react';
@@ -41,7 +41,7 @@ const formSchema = z.object({
   borrowerName: z.string().min(1, { message: '借り手を選択または入力してください。' }),
   borrowerId: z.string().optional(),
   amount: z.coerce.number().positive({ message: '金額は正の数で入力してください。'}),
-  interestRate: z.coerce.number().min(0, { message: '金利は0以上で入力してください。'}),
+  fee: z.coerce.number().min(0, { message: '手数料は0以上で入力してください。'}),
   installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。'}),
   issueDate: z.date({ required_error: '貸付日を入力してください。'}),
   loanReason: z.string().optional(),
@@ -88,7 +88,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
       borrowerId: '',
       borrowerName: '',
       amount: 0,
-      interestRate: 0,
+      fee: 0,
       installments: 12,
       loanReason: '',
     },
@@ -100,7 +100,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
         borrowerId: debt.borrowerId,
         borrowerName: debt.borrowerName,
         amount: debt.amount,
-        interestRate: debt.interestRate,
+        fee: debt.fee,
         installments: debt.installments,
         issueDate: new Date(debt.issueDate),
         loanReason: debt.loanReason,
@@ -111,7 +111,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
         borrowerId: '',
         borrowerName: '',
         amount: 0,
-        interestRate: 1.5,
+        fee: 0,
         installments: 12,
         issueDate: new Date(),
         loanReason: '',
@@ -200,7 +200,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
             borrowerId: borrowerId,
             borrowerName: borrowerName,
             status: 'アクティブ' as const,
-            outstandingBalance: values.amount,
+            outstandingBalance: values.amount + values.fee,
             issueDate: format(values.issueDate, 'yyyy-MM-dd'),
             dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
             repayments: repayments,
@@ -306,12 +306,12 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
             />
              <FormField
               control={form.control}
-              name="interestRate"
+              name="fee"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>金利 (%)</FormLabel>
+                  <FormLabel>手数料 (JPY)</FormLabel>
                   <FormControl>
-                    <Input type="number" step="0.1" placeholder="1.5" {...field} />
+                    <Input type="number" placeholder="3000" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

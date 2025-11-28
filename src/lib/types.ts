@@ -15,7 +15,7 @@ export type Debt = {
   borrowerId: string;
   borrowerName: string; 
   amount: number;
-  interestRate: number;
+  fee: number;
   issueDate: string; 
   status: 'アクティブ' | '完済' | '延滞';
   outstandingBalance: number;
