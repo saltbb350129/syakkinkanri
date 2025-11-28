@@ -355,9 +355,6 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                             selected={field.value}
                             onSelect={field.onChange}
                             initialFocus
-                            captionLayout="dropdown-buttons"
-                            fromYear={1900}
-                            toYear={new Date().getFullYear() + 10}
                           />
                         </PopoverContent>
                       </Popover>
