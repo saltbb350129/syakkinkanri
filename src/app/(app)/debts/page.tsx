@@ -49,45 +49,36 @@ export default function DebtsPage() {
   const { data: allDebts, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
   const aggregatedDebts: AggregatedDebt[] = useMemo(() => {
-    if (!borrowers) return [];
+    if (!borrowers || !allDebts) return [];
 
-    const debtMap = new Map<string, Debt[]>();
-    allDebts?.forEach(debt => {
-        const borrowerId = (debt as any).ref?.parent.parent?.id;
-        if (borrowerId) {
-            if (!debtMap.has(borrowerId)) {
-                debtMap.set(borrowerId, []);
-            }
-            debtMap.get(borrowerId)!.push(debt);
-        }
-    });
+    const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
     
-    const result: AggregatedDebt[] = [];
-
-    borrowers.forEach(borrower => {
-        const borrowerDebts = debtMap.get(borrower.id);
-        if (borrowerDebts && borrowerDebts.length > 0) {
-            borrowerDebts.forEach(debt => {
-                result.push({
-                    ...debt,
-                    borrowerId: borrower.id,
-                    borrowerName: borrower.name
-                });
-            });
-        } else {
-            // Add borrower even if they have no debts
-            result.push({
-                // No debt id, amount, etc.
-                id: undefined,
-                borrowerId: borrower.id,
-                borrowerName: borrower.name,
-                status: undefined,
-                amount: undefined,
-            });
-        }
+    const debtsWithBorrowerInfo = allDebts.map(debt => {
+        // The parent of a doc in a subcollection has its ID in the path
+        const borrowerId = (debt as any).ref?.parent.parent?.id;
+        return {
+            ...debt,
+            borrowerId: borrowerId,
+            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
+        };
     });
 
-    return result;
+    const borrowersWithDebts = new Set(debtsWithBorrowerInfo.map(d => d.borrowerId));
+
+    const borrowersWithoutDebts = borrowers
+        .filter(b => !borrowersWithDebts.has(b.id))
+        .map(b => ({
+            id: undefined, // No debt id
+            borrowerId: b.id,
+            borrowerName: b.name,
+            status: undefined,
+            amount: undefined,
+            outstandingBalance: undefined,
+            dueDate: undefined,
+        }));
+
+    return [...debtsWithBorrowerInfo, ...borrowersWithoutDebts];
+
   }, [allDebts, borrowers]);
 
 
@@ -95,7 +86,6 @@ export default function DebtsPage() {
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
   const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
-    // Add stronger checks here to ensure debt and its IDs are defined.
     if (!debt?.id || !debt.borrowerId || !db) return;
     
     const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
