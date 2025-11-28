@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, MoreHorizontal } from 'lucide-react';
@@ -8,9 +8,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore } from '@/firebase';
 import type { Debt } from '@/lib/types';
-import { collection, deleteDoc, doc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, Query } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
 import {
   AlertDialog,
@@ -24,28 +24,23 @@ import {
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const router = useRouter();
-  const debtsCollection = useMemoFirebase(() => db ? collection(db, 'debts'): null, [db]);
-  const { data: debts } = useCollection<Debt>(debtsCollection);
+  const [debtsQuery, setDebtsQuery] = useState<Query | null>(null);
+
+  useEffect(() => {
+    if (db) {
+      setDebtsQuery(collection(db, 'debts'));
+    }
+  }, [db]);
+  
+  const { data: debts } = useCollection<Debt>(debtsQuery);
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: Debt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debtId?: string }>({ open: false });
   
-  const handleRowClick = (debtId: string) => {
-    // This is a placeholder for navigating to a detail page, which is not yet implemented.
-    // For now, it can open the edit dialog.
-    // router.push(`/debts/${debtId}`);
-    const debt = debts?.find(d => d.id === debtId);
-    if (debt) {
-        setDialogState({ open: true, debt: debt });
-    }
-  };
-
   const handleDelete = async (debtId?: string) => {
     if (!debtId || !db) return;
 

@@ -4,17 +4,23 @@ import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
+import { useCollection, useFirestore } from '@/firebase';
+import { collection, Query } from 'firebase/firestore';
 import type { Debt } from '@/lib/types';
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
+  const [debtsQuery, setDebtsQuery] = useState<Query | null>(null);
 
-  const debtsCollection = useMemoFirebase(() => db ? collection(db, 'debts') : null, [db]);
-  const { data: debts } = useCollection<Debt>(debtsCollection);
+  useEffect(() => {
+    if (db) {
+      setDebtsQuery(collection(db, 'debts'));
+    }
+  }, [db]);
+
+  const { data: debts } = useCollection<Debt>(debtsQuery);
   
   const { totalLent, outstandingBalance, activeDebts, uniqueBorrowers } = useMemo(() => {
     if (!debts) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, uniqueBorrowers: 0 };
