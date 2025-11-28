@@ -11,7 +11,7 @@ export type Borrower = {
   installments: number;
   outstandingBalance: number;
   paymentHistory: Payment[];
-  startDate: string; // Added this line
+  startDate: string;
   createdAt?: any; 
 };
 
