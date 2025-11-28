@@ -18,7 +18,13 @@ export default function BorrowersPage() {
   const { toast } = useToast();
 
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
-  const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
+  const { data: borrowersData } = useCollection<Borrower>(borrowersCollection);
+  
+  // Filter out the specific borrowers
+  const borrowers = useMemo(() => {
+    const namesToExclude = ['冨田 光樹', '佐藤 淳'];
+    return borrowersData?.filter(b => !namesToExclude.includes(b.name)) || [];
+  }, [borrowersData]);
 
   const [name, setName] = useState('');
   const [totalLoanAmount, setTotalLoanAmount] = useState(0);
