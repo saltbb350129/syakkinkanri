@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Command, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList } from '@/components/ui/command';
 import { Calendar } from '@/components/ui/calendar';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { Borrower, Debt } from '@/lib/types';
@@ -32,7 +33,6 @@ import { useCallback, useEffect, useState, useMemo } from 'react';
 import { CalendarIcon, Check, ChevronsUpDown, UploadCloud, File as FileIcon, Loader2, XCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { Combobox, ComboboxInput, ComboboxOptions, ComboboxOption } from '@headlessui/react'
 import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useDropzone } from 'react-dropzone';
 import { v4 as uuidv4 } from 'uuid';
@@ -65,6 +65,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [existingAgreementUrl, setExistingAgreementUrl] = useState<string | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState(false);
 
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
@@ -121,10 +122,9 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     }
   }, [debt, form, isOpen]);
   
-  const uniqueBorrowerNames = useMemo(() => {
+  const borrowerOptions = useMemo(() => {
     if (!borrowers) return [];
-    const names = borrowers.map(b => b.name);
-    return [...new Set(names)];
+    return borrowers.map(b => ({ value: b.id, label: b.name }));
   }, [borrowers]);
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
@@ -133,13 +133,11 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     let borrowerId = values.borrowerId;
     const borrowerName = values.borrowerName;
     
-    // Find existing borrower by name
-    const existingBorrower = borrowers?.find(b => b.name === borrowerName);
+    const existingBorrower = borrowers?.find(b => b.name.toLowerCase() === borrowerName.toLowerCase());
 
     if (existingBorrower) {
       borrowerId = existingBorrower.id;
     } else {
-       // Create a new borrower if they don't exist
       try {
         const newBorrowerRef = doc(collection(db, 'borrowers'));
         await setDoc(newBorrowerRef, { name: borrowerName });
@@ -177,7 +175,6 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
 
     try {
       if (debt) {
-        // Update existing debt
         const debtRef = doc(db, 'debts', debt.id);
         await updateDoc(debtRef, {
             ...values,
@@ -192,7 +189,6 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
           description: '借金情報が更新されました。',
         });
       } else {
-        // Add new debt
         const repayments = Array(values.installments).fill({ paid: false });
 
         const newDebt = {
@@ -239,54 +235,67 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
               control={form.control}
               name="borrowerName"
               render={({ field }) => (
-                <FormItem>
+                <FormItem className="flex flex-col">
                   <FormLabel>借り手</FormLabel>
-                   <div className="relative">
-                     <Combobox
-                       value={field.value}
-                       onChange={(value: string) => {
-                          field.onChange(value)
-                          const selectedBorrower = borrowers?.find(b => b.name === value);
-                          form.setValue('borrowerId', selectedBorrower?.id);
-                       }}
-                     >
-                        <div className="relative">
-                            <ComboboxInput
-                                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                                placeholder="名前を検索または新規入力"
-                                displayValue={(name: string) => name}
-                                onChange={(event) => field.onChange(event.target.value)}
-                                onBlur={field.onBlur}
-                                autoComplete="off"
-                            />
-                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
-                                <ChevronsUpDown className="h-4 w-4 text-gray-400" aria-hidden="true" />
-                            </Combobox.Button>
-                        </div>
-                        <ComboboxOptions className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-popover py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm">
-                        {uniqueBorrowerNames?.filter(name => name.toLowerCase().includes(field.value?.toLowerCase() ?? '')).map((name) => (
-                            <ComboboxOption
-                            key={name}
-                            value={name}
-                            className="group relative cursor-default select-none py-2 pl-10 pr-4 text-popover-foreground data-[focus]:bg-accent data-[focus]:text-accent-foreground"
-                            >
-                            {({ selected }) => (
-                                <>
-                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                    {name}
-                                </span>
-                                {selected ? (
-                                    <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-primary">
-                                    <Check className="h-5 w-5" aria-hidden="true" />
-                                    </span>
-                                ) : null}
-                                </>
-                            )}
-                            </ComboboxOption>
-                        ))}
-                        </ComboboxOptions>
-                    </Combobox>
-                   </div>
+                   <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
+                        <PopoverTrigger asChild>
+                            <FormControl>
+                                <Button
+                                    variant="outline"
+                                    role="combobox"
+                                    className={cn(
+                                    "w-full justify-between",
+                                    !field.value && "text-muted-foreground"
+                                    )}
+                                >
+                                    {field.value
+                                        ? borrowerOptions.find(
+                                            (b) => b.label.toLowerCase() === field.value.toLowerCase()
+                                        )?.label
+                                        : "名前を検索または新規入力"}
+                                    <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+                                </Button>
+                            </FormControl>
+                        </PopoverTrigger>
+                        <PopoverContent className="w-[--radix-popover-trigger-width] p-0">
+                            <Command>
+                                <CommandInput 
+                                    placeholder="名前を検索または新規入力..."
+                                    onValueChange={(search) => {
+                                        // Allow free text input
+                                        if (!borrowerOptions.some(b => b.label.toLowerCase() === search.toLowerCase())) {
+                                            field.onChange(search)
+                                        }
+                                    }}
+                                />
+                                <CommandList>
+                                <CommandEmpty>借り手が見つかりません。新規作成します。</CommandEmpty>
+                                <CommandGroup>
+                                    {borrowerOptions.map((borrower) => (
+                                    <CommandItem
+                                        value={borrower.label}
+                                        key={borrower.value}
+                                        onSelect={(currentValue) => {
+                                            form.setValue("borrowerName", currentValue === field.value ? "" : currentValue)
+                                            const selected = borrowers?.find(b => b.name.toLowerCase() === currentValue.toLowerCase());
+                                            form.setValue("borrowerId", selected?.id);
+                                            setPopoverOpen(false)
+                                        }}
+                                    >
+                                        <Check
+                                        className={cn(
+                                            "mr-2 h-4 w-4",
+                                            borrower.label.toLowerCase() === field.value?.toLowerCase() ? "opacity-100" : "opacity-0"
+                                        )}
+                                        />
+                                        {borrower.label}
+                                    </CommandItem>
+                                    ))}
+                                </CommandGroup>
+                                </CommandList>
+                            </Command>
+                        </PopoverContent>
+                    </Popover>
                   <FormMessage />
                 </FormItem>
               )}
