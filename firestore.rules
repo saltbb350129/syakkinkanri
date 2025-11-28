@@ -3,41 +3,9 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // ===== Borrowers =====
-    match /borrowers/{borrowerId} {
-      // 読み込みは認証済み全員
-      allow read: if request.auth != null;
-
-      // 書き込みは roles_admin に UID が存在する場合のみ
-      allow create, update, delete: if request.auth != null
-                                    && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
-    }
-
-    // ===== Debts =====
-    match /debts/{debtId} {
-      // 読み込みは認証済み全員
-      allow read: if request.auth != null;
-      
-      // 書き込みは roles_admin に UID が存在する場合のみ
-      allow create, update, delete: if request.auth != null
-                                    && exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
-    }
-
-    // ===== Roles Admin =====
-    match /roles_admin/{uid} {
-      allow read: if request.auth != null; // 読み込みのみOK
-      allow write: if false;                // 書き込み禁止
-    }
-
-    // ===== Roles Editor =====
-    match /roles_editor/{uid} {
-      allow read: if request.auth != null;  // 読み込みのみOK
-      allow write: if false;                 // 書き込み禁止
-    }
-
-    // ===== Default: その他は完全禁止 =====
+    // すべてのドキュメントに対して、認証済みユーザーは読み書きを許可
     match /{document=**} {
-      allow read, write: if false;
+      allow read, write: if request.auth != null;
     }
   }
 }
