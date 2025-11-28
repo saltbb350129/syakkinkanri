@@ -24,23 +24,28 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { Borrower, Debt } from '@/lib/types';
-import { addDoc, collection, doc, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, doc, serverTimestamp, updateDoc, getDocs, query, where, writeBatch } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
-import { useEffect } from 'react';
-import { CalendarIcon } from 'lucide-react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
+import { CalendarIcon, Check, ChevronsUpDown, UploadCloud, File as FileIcon, Loader2, XCircle } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { Combobox, ComboboxInput, ComboboxOptions, ComboboxOption } from '@headlessui/react'
+import { getStorage, ref, uploadBytes, getDownloadURL } from "firebase/storage";
+import { useDropzone } from 'react-dropzone';
+import { v4 as uuidv4 } from 'uuid';
 
 const formSchema = z.object({
-  borrowerId: z.string().min(1, { message: '借り手を選択してください。' }),
+  borrowerName: z.string().min(1, { message: '借り手を選択または入力してください。' }),
+  borrowerId: z.string().optional(),
   amount: z.coerce.number().positive({ message: '金額は正の数で入力してください。'}),
   interestRate: z.coerce.number().min(0, { message: '金利は0以上で入力してください。'}),
   installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。'}),
   issueDate: z.date({ required_error: '貸付日を入力してください。'}),
   loanReason: z.string().optional(),
+  loanAgreementFile: z.instanceof(File).optional(),
 });
 
 type DebtFormProps = {
@@ -51,15 +56,37 @@ type DebtFormProps = {
 
 export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
   const db = useFirestore();
+  const storage = getStorage();
   const { toast } = useToast();
   
   const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers'): null, [db]);
   const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
+  
+  const [file, setFile] = useState<File | null>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [existingAgreementUrl, setExistingAgreementUrl] = useState<string | null>(null);
+
+
+  const onDrop = useCallback((acceptedFiles: File[]) => {
+    if (acceptedFiles.length > 0) {
+      setFile(acceptedFiles[0]);
+    }
+  }, []);
+
+  const { getRootProps, getInputProps, isDragActive } = useDropzone({
+    onDrop,
+    accept: {
+      'image/*': ['.jpeg', '.png'],
+      'application/pdf': ['.pdf'],
+    },
+    maxFiles: 1,
+  });
 
   const form = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
       borrowerId: '',
+      borrowerName: '',
       amount: 0,
       interestRate: 0,
       installments: 12,
@@ -71,31 +98,82 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
     if (debt) {
       form.reset({
         borrowerId: debt.borrowerId,
+        borrowerName: debt.borrowerName,
         amount: debt.amount,
         interestRate: debt.interestRate,
         installments: debt.installments,
         issueDate: new Date(debt.issueDate),
         loanReason: debt.loanReason,
       });
+      setExistingAgreementUrl(debt.loanAgreementUrl || null);
     } else {
       form.reset({
         borrowerId: '',
+        borrowerName: '',
         amount: 0,
         interestRate: 1.5,
         installments: 12,
         issueDate: new Date(),
         loanReason: '',
       });
+       setFile(null);
+       setExistingAgreementUrl(null);
     }
   }, [debt, form, isOpen]);
+  
+  const uniqueBorrowerNames = useMemo(() => {
+    if (!borrowers) return [];
+    const names = borrowers.map(b => b.name);
+    return [...new Set(names)];
+  }, [borrowers]);
 
   async function onSubmit(values: z.infer<typeof formSchema>) {
     if (!db) return;
-    const borrower = borrowers?.find(b => b.id === values.borrowerId);
-    if (!borrower) {
-        toast({ variant: 'destructive', title: 'エラー', description: '選択された借り手が見つかりません。'});
+
+    let borrowerId = values.borrowerId;
+    const borrowerName = values.borrowerName;
+    
+    // Find existing borrower by name
+    const existingBorrower = borrowers?.find(b => b.name === borrowerName);
+
+    if (existingBorrower) {
+      borrowerId = existingBorrower.id;
+    } else {
+       // Create a new borrower if they don't exist
+      try {
+        const newBorrowerRef = doc(collection(db, 'borrowers'));
+        await setDoc(newBorrowerRef, { name: borrowerName });
+        borrowerId = newBorrowerRef.id;
+      } catch (error) {
+        toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。'});
+        return;
+      }
+    }
+    
+    if(!borrowerId){
+        toast({ variant: 'destructive', title: 'エラー', description: '借り手IDの取得に失敗しました。'});
         return;
     }
+    
+     let loanAgreementUrl = debt?.loanAgreementUrl;
+
+    if (file) {
+      setIsUploading(true);
+      try {
+        const fileExtension = file.name.split('.').pop();
+        const storageRef = ref(storage, `loan-agreements/${uuidv4()}.${fileExtension}`);
+        const snapshot = await uploadBytes(storageRef, file);
+        loanAgreementUrl = await getDownloadURL(snapshot.ref);
+      } catch (error) {
+        console.error('File upload error: ', error);
+        toast({ variant: 'destructive', title: 'エラー', description: 'ファイルアップロードに失敗しました。' });
+        setIsUploading(false);
+        return;
+      } finally {
+        setIsUploading(false);
+      }
+    }
+
 
     try {
       if (debt) {
@@ -103,9 +181,11 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
         const debtRef = doc(db, 'debts', debt.id);
         await updateDoc(debtRef, {
             ...values,
-            borrowerName: borrower.name,
+            borrowerId: borrowerId,
+            borrowerName: borrowerName,
             issueDate: format(values.issueDate, 'yyyy-MM-dd'),
-            dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd')
+            dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
+            loanAgreementUrl: loanAgreementUrl
         });
         toast({
           title: '成功',
@@ -117,13 +197,15 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
 
         const newDebt = {
             ...values,
-            borrowerName: borrower.name,
+            borrowerId: borrowerId,
+            borrowerName: borrowerName,
             status: 'アクティブ' as const,
             outstandingBalance: values.amount,
             issueDate: format(values.issueDate, 'yyyy-MM-dd'),
             dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
             repayments: repayments,
             createdAt: serverTimestamp(),
+            loanAgreementUrl: loanAgreementUrl,
         }
         await addDoc(collection(db, 'debts'), newDebt);
         toast({
@@ -155,22 +237,52 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
           <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
             <FormField
               control={form.control}
-              name="borrowerId"
+              name="borrowerName"
               render={({ field }) => (
                 <FormItem>
                   <FormLabel>借り手</FormLabel>
-                  <Select onValueChange={field.onChange} defaultValue={field.value} disabled={!!debt}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue placeholder="借り手を選択" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {borrowers?.map(b => (
-                        <SelectItem key={b.id} value={b.id}>{b.name}</SelectItem>
+                   <Combobox {...field} 
+                     onChange={(value) => {
+                        field.onChange(value)
+                        const selectedBorrower = borrowers?.find(b => b.name === value);
+                        form.setValue('borrowerId', selectedBorrower?.id);
+                     }}
+                   >
+                    <div className="relative">
+                      <ComboboxInput
+                        className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                        placeholder="名前を検索または新規入力"
+                        displayValue={(name: string) => name}
+                        onChange={(event) => field.onChange(event.target.value)}
+                        autoComplete="off"
+                      />
+                      <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                        <ChevronsUpDown className="h-4 w-4 text-gray-400" aria-hidden="true" />
+                      </Combobox.Button>
+                    </div>
+                    <ComboboxOptions anchor="bottom" className="w-[var(--input-width)] rounded-md border bg-popover p-1 text-popover-foreground shadow-md mt-1">
+                      {uniqueBorrowerNames?.filter(name => name.toLowerCase().includes(field.value.toLowerCase())).map((name) => (
+                        <ComboboxOption
+                          key={name}
+                          value={name}
+                          className="group relative flex cursor-default select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none data-[focus]:bg-accent data-[focus]:text-accent-foreground"
+                        >
+                           {({ selected }) => (
+                            <>
+                              <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                {name}
+                              </span>
+                              {selected ? (
+                                <span className="absolute inset-y-0 left-0 flex items-center pl-3 text-primary">
+                                  <Check className="h-5 w-5" aria-hidden="true" />
+                                </span>
+                              ) : null}
+                            </>
+                          )}
+                        </ComboboxOption>
                       ))}
-                    </SelectContent>
-                  </Select>
+                    </ComboboxOptions>
+                  </Combobox>
                   <FormMessage />
                 </FormItem>
               )}
@@ -255,7 +367,7 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
                 </FormItem>
               )}
             />
-            <FormField
+             <FormField
               control={form.control}
               name="loanReason"
               render={({ field }) => (
@@ -268,11 +380,48 @@ export function DebtForm({ isOpen, setIsOpen, debt }: DebtFormProps) {
                 </FormItem>
               )}
             />
+            <FormItem>
+                <FormLabel>借用書</FormLabel>
+                 <div {...getRootProps()} className={cn("flex justify-center items-center w-full px-6 py-10 border-2 border-dashed rounded-md cursor-pointer hover:border-primary transition-colors", isDragActive && "border-primary bg-primary/10")}>
+                    <input {...getInputProps()} />
+                    {isUploading ? (
+                        <div className="flex flex-col items-center gap-2">
+                            <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                            <p className="text-sm text-muted-foreground">アップロード中...</p>
+                        </div>
+                    ) : file ? (
+                        <div className="flex items-center gap-2 text-green-600">
+                           <FileIcon className="h-8 w-8" />
+                           <span className="font-medium">{file.name}</span>
+                           <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" onClick={(e) => { e.stopPropagation(); setFile(null); }}>
+                               <XCircle className="h-5 w-5" />
+                           </Button>
+                        </div>
+                    ) : existingAgreementUrl ? (
+                         <div className="flex items-center gap-2 text-blue-600">
+                           <FileIcon className="h-8 w-8" />
+                           <a href={existingAgreementUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline" onClick={e => e.stopPropagation()}>アップロード済みファイル</a>
+                            <Button variant="ghost" size="icon" className="text-muted-foreground hover:text-destructive" onClick={(e) => { e.stopPropagation(); setExistingAgreementUrl(null); }}>
+                               <XCircle className="h-5 w-5" />
+                           </Button>
+                        </div>
+                    ) : (
+                        <div className="flex flex-col items-center gap-2 text-center text-muted-foreground">
+                            <UploadCloud className="h-8 w-8" />
+                            <p className="font-semibold">クリックまたはドラッグ&ドロップ</p>
+                            <p className="text-xs">PDF, PNG, JPGなど</p>
+                        </div>
+                    )}
+                </div>
+            </FormItem>
             <DialogFooter>
               <Button type="button" variant="ghost" onClick={() => setIsOpen(false)}>
                 キャンセル
               </Button>
-              <Button type="submit" className='btn-gradient'>保存</Button>
+              <Button type="submit" className='btn-gradient' disabled={isUploading}>
+                {isUploading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                保存
+              </Button>
             </DialogFooter>
           </form>
         </Form>

@@ -20,9 +20,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
-import { collection } from 'firebase/firestore';
-import type { Borrower } from '@/lib/types';
+import { useAuth } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
@@ -36,11 +34,7 @@ const navItems = [
 export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
-  const db = useFirestore();
   const router = useRouter();
-
-  const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
-  const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
 
   const handleLogout = async () => {
     await signOut(auth);
@@ -69,42 +63,6 @@ export function AppSidebar() {
                 </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
-        </SidebarMenu>
-        <SidebarSeparator />
-        <SidebarMenu>
-            <SidebarMenuItem>
-                 <span className="p-2 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
-                    借り手
-                </span>
-            </SidebarMenuItem>
-            <SidebarMenuItem>
-                 <SidebarMenuButton
-                  asChild
-                  isActive={pathname === '/borrowers'}
-                  tooltip={{ children: "借り手一覧" }}
-                  className={pathname === '/borrowers' ? 'btn-gradient' : ''}
-                >
-                  <Link href="/borrowers">
-                    <Users />
-                    <span>借り手一覧</span>
-                  </Link>
-                </SidebarMenuButton>
-            </SidebarMenuItem>
-             {borrowers?.map((borrower) => (
-                <SidebarMenuItem key={borrower.id}>
-                    <SidebarMenuButton
-                    asChild
-                    isActive={pathname === `/borrowers/${borrower.id}`}
-                    tooltip={{ children: borrower.name }}
-                    className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
-                    >
-                    <Link href={`/borrowers/${borrower.id}`}>
-                        <User />
-                        <span>{borrower.name}</span>
-                    </Link>
-                    </SidebarMenuButton>
-                </SidebarMenuItem>
-            ))}
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className="items-center">

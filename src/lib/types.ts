@@ -8,12 +8,6 @@ export type Payment = {
 export type Borrower = {
   id?: string;
   name: string;
-  totalLoanAmount: number;
-  installments: number;
-  outstandingBalance: number;
-  paymentHistory: Payment[];
-  startDate: string;
-  createdAt?: any; 
 };
 
 export type Debt = {
@@ -27,6 +21,7 @@ export type Debt = {
   outstandingBalance: number;
   dueDate: string; 
   loanReason?: string;
+  loanAgreementUrl?: string; // 借用書のURL
   installments: number; // Number of payments
   repayments: { paid: boolean; date?: any }[]; // Array to track each payment
 };

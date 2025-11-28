@@ -6,24 +6,35 @@ import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
 import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection } from 'firebase/firestore';
-import type { Borrower } from '@/lib/types';
+import type { Debt } from '@/lib/types';
 import { useMemo } from 'react';
 
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
 
-  const borrowersCollection = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
-  const { data: borrowers } = useCollection<Borrower>(borrowersCollection);
+  const debtsCollection = useMemoFirebase(() => db ? collection(db, 'debts') : null, [db]);
+  const { data: debts } = useCollection<Debt>(debtsCollection);
   
-  const { totalLent, outstandingBalance, activeDebts } = useMemo(() => {
-    if (!borrowers) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0 };
-    return {
-      totalLent: borrowers.reduce((acc, b) => acc + b.totalLoanAmount, 0),
-      outstandingBalance: borrowers.reduce((acc, b) => acc + b.outstandingBalance, 0),
-      activeDebts: borrowers.length, 
-    }
-  }, [borrowers]);
+  const { totalLent, outstandingBalance, activeDebts, uniqueBorrowers } = useMemo(() => {
+    if (!debts) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, uniqueBorrowers: 0 };
+    
+    const borrowerIds = new Set<string>();
+    const result = debts.reduce((acc, d) => {
+      acc.totalLent += d.amount;
+      acc.outstandingBalance += d.outstandingBalance;
+      if (d.status === 'アクティブ') {
+        borrowerIds.add(d.borrowerId);
+      }
+      return acc;
+    }, { totalLent: 0, outstandingBalance: 0 });
+
+    return { 
+      ...result,
+      activeDebts: debts.filter(d => d.status === 'アクティブ').length,
+      uniqueBorrowers: borrowerIds.size
+    };
+  }, [debts]);
 
   return (
     <>
@@ -46,13 +57,13 @@ export default function DashboardPage() {
         />
         <StatCard
           title="アクティブな借り手"
-          value={`+${activeDebts}`}
+          value={`+${uniqueBorrowers}`}
           icon={Users}
-          description={`${borrowers?.length || 0}人のユニークな借り手がいます。`}
+          description={`${uniqueBorrowers}人のユニークな借り手がいます。`}
         />
         <StatCard
           title="延滞した借金"
-          value={`+0`}
+          value={`+${debts?.filter(d => d.status === '延滞').length || 0}`}
           icon={AlertCircle}
           description="支払い遅延のある借金です。"
         />
