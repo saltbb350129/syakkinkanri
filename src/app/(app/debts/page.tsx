@@ -26,7 +26,7 @@ import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 
 type AggregatedDebt = Partial<Debt> & {
-    id: string; // debt id or borrower id if no debt
+    id?: string; // debt id
     borrowerName: string;
     borrowerId: string;
 };
@@ -77,10 +77,11 @@ export default function DebtsPage() {
         } else {
             // Add borrower even if they have no debts
             result.push({
-                id: borrower.id, // Use borrower id as key
+                id: borrower.id, // Use borrower id as key, but it's not a debt id
                 borrowerId: borrower.id,
                 borrowerName: borrower.name,
                 status: undefined, // No debt status
+                amount: undefined, // No amount
             });
         }
     });
@@ -93,14 +94,11 @@ export default function DebtsPage() {
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
   const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
-    if (!debt || !debt.id || !debt.borrowerId || !db) return;
+    // Add stronger checks here to ensure debt and its IDs are defined.
+    if (!debt?.id || !debt.borrowerId || !db) return;
     
-    // Check if what we're deleting is a debt (it will have an amount)
-    if (typeof debt.amount === 'number') {
-        const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
-        await deleteDoc(debtDoc);
-    } 
-    // Note: Deleting a borrower is not handled here. That might be a separate feature.
+    const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
+    await deleteDoc(debtDoc);
     
     setDeleteDialogState({ open: false });
   }, [db]);
@@ -147,8 +145,8 @@ export default function DebtsPage() {
                     <TableCell colSpan={6} className="text-center">読み込み中...</TableCell>
                 </TableRow>
               ) : (
-                aggregatedDebts.map((item) => (
-                    <TableRow key={item.borrowerId + '-' + item.id} className="cursor-pointer hover:bg-muted/50">
+                aggregatedDebts.map((item, index) => (
+                    <TableRow key={`${item.borrowerId}-${item.id || index}`} className="cursor-pointer hover:bg-muted/50">
                     <TableCell className="font-medium">
                         <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
                             {item.borrowerName}
@@ -167,12 +165,12 @@ export default function DebtsPage() {
                     </TableCell>
                     <TableCell>
                         <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
-                            {item.amount ? currencyFormatter.format(item.amount) : '-'}
+                            {item.amount != null ? currencyFormatter.format(item.amount) : '-'}
                         </Link>
                     </TableCell>
                     <TableCell>
                         <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
-                             {item.outstandingBalance ? currencyFormatter.format(item.outstandingBalance) : '-'}
+                             {item.outstandingBalance != null ? currencyFormatter.format(item.outstandingBalance) : '-'}
                         </Link>
                     </TableCell>
                     <TableCell>
@@ -181,7 +179,8 @@ export default function DebtsPage() {
                         </Link>
                     </TableCell>
                     <TableCell className="text-right">
-                       {item.amount !== undefined && ( // Only show menu if it's a debt
+                       {/* Only show menu if it's a real debt (i.e., has an amount) */}
+                       {item.amount != null && item.id && (
                         <DropdownMenu>
                         <DropdownMenuTrigger asChild>
                             <Button variant="ghost" className="h-8 w-8 p-0" onClick={(e) => e.stopPropagation()}>
