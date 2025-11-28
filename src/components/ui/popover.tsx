@@ -6,9 +6,10 @@ import * as PopoverPrimitive from "@radix-ui/react-popover"
 import { cn } from "@/lib/utils"
 
 const Popover = PopoverPrimitive.Root
-const PopoverPortal = PopoverPrimitive.Portal
 
 const PopoverTrigger = PopoverPrimitive.Trigger
+
+const PopoverPortal = PopoverPrimitive.Portal
 
 const PopoverContent = React.forwardRef<
   React.ElementRef<typeof PopoverPrimitive.Content>,
