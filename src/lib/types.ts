@@ -11,6 +11,7 @@ export type Borrower = {
   installments: number;
   outstandingBalance: number;
   paymentHistory: Payment[];
+  startDate: string; // Added this line
   createdAt?: any; 
 };
 
@@ -36,3 +37,5 @@ export type DelinquencyAlert = {
   dueDate: string;
   contactInfo: string;
 };
+
+    

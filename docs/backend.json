@@ -36,6 +36,11 @@
         "loanAgreementId": {
           "type": "string",
           "description": "Reference to LoanAgreement. (Relationship: LoanAgreement 1:1 Borrower)"
+        },
+        "startDate": {
+          "type": "string",
+          "format": "date",
+          "description": "The start date of the loan."
         }
       },
       "required": [
@@ -44,7 +49,8 @@
         "totalLoanAmount",
         "installments",
         "outstandingBalance",
-        "paymentHistory"
+        "paymentHistory",
+        "startDate"
       ]
     },
     "Payment": {
@@ -184,3 +190,4 @@
     "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently, prioritizing authorization independence and query performance.  The core entity is the `Borrower`. Each borrower has a `LoanAgreement` which contains the document URL.  Payments are stored as a subcollection for each borrower. This enables efficient querying and management of payments related to a specific borrower, especially when combined with Firestore's indexing capabilities. By storing payment data within subcollections, the design avoids large document sizes and simplifies data retrieval for borrower-specific payment histories.\n\nAuthorization Independence is achieved by ensuring that all necessary authorization data is available within each document. Roles and permissions are not dependent on retrieving parent documents.  Specifically, since there is no user management requirement, all the data is accessible to the application.  If user-based access was required, a `members` map should be added to the Borrower object to define access and roles for each borrower record.\n\nQAPs (Rules Are Not Filters) are supported through structural segregation. Each collection serves a distinct purpose with well-defined security requirements. This prevents the need for complex filtering in security rules, as each collection inherently contains data that adheres to its specific access policies. The segregation of payments into subcollections also allows for efficient `list` operations, as queries can be scoped to a specific borrower's payments without scanning unrelated data."
   }
 }
+    

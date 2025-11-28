@@ -22,7 +22,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
-import { Trash2 } from 'lucide-react';
+import { Trash2, CalendarIcon } from 'lucide-react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { format } from 'date-fns';
+import { cn } from '@/lib/utils';
+import { Label } from '@/components/ui/label';
 
 export default function BorrowersPage() {
   const db = useFirestore();
@@ -36,6 +41,7 @@ export default function BorrowersPage() {
   const [name, setName] = useState('');
   const [totalLoanAmount, setTotalLoanAmount] = useState(0);
   const [installments, setInstallments] = useState(1);
+  const [startDate, setStartDate] = useState<Date | undefined>(new Date());
   const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
 
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; borrower?: Borrower | null }>({ open: false, borrower: null });
@@ -64,7 +70,7 @@ export default function BorrowersPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!db || !name) return;
+    if (!db || !name || !startDate) return;
 
     const outstandingBalance = totalLoanAmount - paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
 
@@ -75,6 +81,7 @@ export default function BorrowersPage() {
         installments,
         outstandingBalance,
         paymentHistory,
+        startDate: format(startDate, 'yyyy-MM-dd'),
         createdAt: serverTimestamp(),
       });
 
@@ -83,6 +90,7 @@ export default function BorrowersPage() {
       setName('');
       setTotalLoanAmount(0);
       setInstallments(1);
+      setStartDate(new Date());
       setPaymentHistory([]);
 
     } catch (err) {
@@ -124,9 +132,43 @@ export default function BorrowersPage() {
             </CardHeader>
             <CardContent>
               <form onSubmit={handleSubmit} className="space-y-4">
-                <Input type="text" placeholder="借入者名" value={name} onChange={e => setName(e.target.value)} required />
-                <Input type="number" placeholder="借入総額" value={totalLoanAmount} onChange={e => setTotalLoanAmount(Number(e.target.value))} required />
-                <Input type="number" placeholder="返済回数" value={installments} onChange={e => setInstallments(Number(e.target.value))} min={1} required />
+                <div className="space-y-2">
+                  <Label htmlFor="borrower-name">借入者名</Label>
+                  <Input id="borrower-name" type="text" placeholder="山田 太郎" value={name} onChange={e => setName(e.target.value)} required />
+                </div>
+                 <div className="space-y-2">
+                  <Label htmlFor="loan-amount">借入総額</Label>
+                  <Input id="loan-amount" type="number" placeholder="50000" value={totalLoanAmount} onChange={e => setTotalLoanAmount(Number(e.target.value))} required />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="start-date">開始日</Label>
+                   <Popover>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant={"outline"}
+                        className={cn(
+                          "w-full justify-start text-left font-normal",
+                          !startDate && "text-muted-foreground"
+                        )}
+                      >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {startDate ? format(startDate, "PPP") : <span>日付を選択</span>}
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                      <Calendar
+                        mode="single"
+                        selected={startDate}
+                        onSelect={setStartDate}
+                        initialFocus
+                      />
+                    </PopoverContent>
+                  </Popover>
+                </div>
+                 <div className="space-y-2">
+                  <Label htmlFor="installments">返済回数</Label>
+                  <Input id="installments" type="number" placeholder="12" value={installments} onChange={e => setInstallments(Number(e.target.value))} min={1} required />
+                </div>
 
                 <div className="space-y-3 max-h-48 overflow-y-auto pr-2">
                   <h4 className="font-semibold text-sm mb-2">返済履歴（各回社長指定）</h4>
@@ -211,3 +253,5 @@ export default function BorrowersPage() {
     </>
   );
 }
+
+    
