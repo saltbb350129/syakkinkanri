@@ -177,9 +177,14 @@ export default function BorrowerDetailPage() {
     )
   }
 
-  if (error || !borrower) {
+  if (!isLoading && (error || !borrower)) {
     notFound();
     return null;
+  }
+
+  // Added a guard against null borrower after the notFound check
+  if (!borrower) {
+    return null; // Or some other fallback UI
   }
 
   return (
