@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -68,7 +69,7 @@ export default function BorrowersPage() {
       setName('');
       setTotalLoanAmount(0);
       setInstallments(1);
-      setPaymentHistory([{ amount: 0, done: false }]);
+      setPaymentHistory([]);
 
     } catch (err) {
       console.error(err);

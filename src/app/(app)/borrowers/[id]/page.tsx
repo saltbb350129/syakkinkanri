@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect, useMemo } from 'react';
@@ -10,7 +11,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useToast } from '@/hooks/use-toast';
-import { Button, buttonVariants } from '@/components/ui/button';
+import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   AlertDialog,
@@ -21,41 +22,17 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Edit, Trash2 } from 'lucide-react';
-import { useForm, zodResolver, z } from '@/lib/forms';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-  DialogDescription,
-} from '@/components/ui/dialog';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { Input } from '@/components/ui/input';
-
-const formSchema = z.object({
-  name: z.string().min(1, '名前は必須です。'),
-  totalLoanAmount: z.coerce.number().positive('借入総額は正の数である必要があります。'),
-  installments: z.coerce.number().int().min(1, '返済回数は1以上である必要があります。'),
-});
+} from "@/components/ui/alert-dialog"
+import { buttonVariants } from '@/components/ui/button';
 
 export default function BorrowerDetailPage() {
   const params = useParams();
   const id = params.id as string;
+
   const db = useFirestore();
   const { toast } = useToast();
   const router = useRouter();
 
-  const [isEditDialogOpen, setIsEditDialogOpen] = useState(false);
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
 
   const docRef = useMemoFirebase(() => db && id ? doc(db, 'borrowers', id) : null, [db, id]);
@@ -63,62 +40,42 @@ export default function BorrowerDetailPage() {
 
   const [paymentHistory, setPaymentHistory] = useState<Payment[]>([]);
 
-  const form = useForm<z.infer<typeof formSchema>>({
-    resolver: zodResolver(formSchema),
-    defaultValues: {
-        name: '',
-        totalLoanAmount: 0,
-        installments: 1,
-    }
-  });
-
   useEffect(() => {
     if (borrower) {
       setPaymentHistory(borrower.paymentHistory);
-      form.reset({
-        name: borrower.name,
-        totalLoanAmount: borrower.totalLoanAmount,
-        installments: borrower.installments,
-      });
     }
-  }, [borrower, form]);
+  }, [borrower]);
 
   const outstandingBalance = useMemo(() => {
     if (!borrower) return 0;
-    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + (p.amount || 0), 0);
+    const paidAmount = paymentHistory.filter(p => p.done).reduce((acc, p) => acc + p.amount, 0);
     return borrower.totalLoanAmount - paidAmount;
   }, [borrower, paymentHistory]);
 
   const togglePayment = async (index: number) => {
-    if (!borrower || !docRef) return;
+    if (!docRef) return;
     const updated = [...paymentHistory];
     updated[index].done = !updated[index].done;
 
-    const newOutstandingBalance = updated.filter(p => !p.done).reduce((acc, p) => acc + (p.amount || 0), 0);
-    
+    setPaymentHistory(updated);
+
+    const outstanding = updated.filter(p => !p.done).reduce((acc, p) => acc + p.amount, 0);
+
     try {
-        await updateDoc(docRef, {
-          paymentHistory: updated,
-          outstandingBalance: newOutstandingBalance,
-        });
-        setPaymentHistory(updated); // Update local state on success
-        toast({ title: '更新しました' });
-    } catch(e) {
-        toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。'});
+      await updateDoc(docRef, {
+        paymentHistory: updated,
+        outstandingBalance: outstanding,
+      });
+
+      toast({ title: '更新しました' });
+    } catch {
+       toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。' });
+       const reverted = [...paymentHistory];
+       reverted[index].done = !reverted[index].done;
+       setPaymentHistory(reverted);
     }
   };
-
-  const handleUpdate = async (values: z.infer<typeof formSchema>) => {
-    if (!docRef) return;
-    try {
-        await updateDoc(docRef, values);
-        toast({ title: '借り手情報を更新しました。'});
-        setIsEditDialogOpen(false);
-    } catch(e) {
-        toast({ variant: 'destructive', title: 'エラー', description: '更新に失敗しました。'});
-    }
-  };
-
+  
   const handleDelete = async () => {
     if (!docRef) return;
     try {
@@ -130,7 +87,7 @@ export default function BorrowerDetailPage() {
         setIsDeleteDialogOpen(false);
     }
   };
-  
+
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   
   if (isLoading) {
@@ -146,31 +103,24 @@ export default function BorrowerDetailPage() {
 
   if (error || !borrower) {
     notFound();
-    return null; // Keep this to prevent rendering before notFound() fully redirects
+    return null;
   }
 
   return (
     <>
-      <PageHeader
-        title={borrower.name}
-        description={`借入総額: ${currencyFormatter.format(borrower.totalLoanAmount)}`}
-      >
-        <div className="flex gap-2">
-            <Button variant="outline" onClick={() => setIsEditDialogOpen(true)}>
-                <Edit className="mr-2 h-4 w-4" />
-                編集
-            </Button>
-            <Button variant="destructive" onClick={() => setIsDeleteDialogOpen(true)}>
-                <Trash2 className="mr-2 h-4 w-4" />
-                削除
-            </Button>
-        </div>
+      <PageHeader title={borrower.name} description={`借入総額: ${currencyFormatter.format(borrower.totalLoanAmount)}`} >
+         <Button
+            variant="destructive"
+            onClick={() => setIsDeleteDialogOpen(true)}
+          >
+            削除する
+          </Button>
       </PageHeader>
 
       <Card>
         <CardHeader>
           <CardTitle>返済履歴</CardTitle>
-          <CardDescription>
+           <CardDescription>
             残高: <span className="font-bold text-foreground">{currencyFormatter.format(outstandingBalance)}</span>
           </CardDescription>
         </CardHeader>
@@ -186,7 +136,7 @@ export default function BorrowerDetailPage() {
             <TableBody>
               {paymentHistory.map((p, i) => (
                 <TableRow key={i}>
-                  <TableCell className="font-medium">{i + 1} / {borrower.installments} 回目</TableCell>
+                  <TableCell>{i + 1} / {borrower.installments} 回目</TableCell>
                   <TableCell>{currencyFormatter.format(p.amount)}</TableCell>
                   <TableCell>
                     <Checkbox
@@ -200,66 +150,7 @@ export default function BorrowerDetailPage() {
           </Table>
         </CardContent>
       </Card>
-
-      <Dialog open={isEditDialogOpen} onOpenChange={setIsEditDialogOpen}>
-        <DialogContent>
-            <DialogHeader>
-                <DialogTitle>借り手情報の編集</DialogTitle>
-                <DialogDescription>
-                    {borrower.name}さんの情報を編集します。
-                </DialogDescription>
-            </DialogHeader>
-            <Form {...form}>
-                <form onSubmit={form.handleSubmit(handleUpdate)} className="space-y-4">
-                     <FormField
-                        control={form.control}
-                        name="name"
-                        render={({ field }) => (
-                            <FormItem>
-                            <FormLabel>借入者名</FormLabel>
-                            <FormControl>
-                                <Input {...field} />
-                            </FormControl>
-                            <FormMessage />
-                            </FormItem>
-                        )}
-                        />
-                    <FormField
-                        control={form.control}
-                        name="totalLoanAmount"
-                        render={({ field }) => (
-                            <FormItem>
-                            <FormLabel>借入総額</FormLabel>
-                            <FormControl>
-                                <Input type="number" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                            </FormItem>
-                        )}
-                        />
-                    <FormField
-                        control={form.control}
-                        name="installments"
-                        render={({ field }) => (
-                            <FormItem>
-                            <FormLabel>返済回数</FormLabel>
-                            <FormControl>
-                                <Input type="number" {...field} />
-                            </FormControl>
-                            <FormMessage />
-                            </FormItem>
-                        )}
-                        />
-                    <DialogFooter>
-                        <Button type="button" variant="ghost" onClick={() => setIsEditDialogOpen(false)}>キャンセル</Button>
-                        <Button type="submit" className="btn-gradient">更新</Button>
-                    </DialogFooter>
-                </form>
-            </Form>
-        </DialogContent>
-      </Dialog>
-
-
+      
       <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>
