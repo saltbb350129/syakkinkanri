@@ -175,6 +175,7 @@ export default function BorrowerDetailPage() {
 
   if (error || !borrower) {
     notFound();
+    return null;
   }
 
   return (
