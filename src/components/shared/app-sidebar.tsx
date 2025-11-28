@@ -90,21 +90,6 @@ export function AppSidebar() {
                   </Link>
                 </SidebarMenuButton>
             </SidebarMenuItem>
-          {borrowers?.map((borrower) => (
-            <SidebarMenuItem key={borrower.id}>
-              <SidebarMenuButton
-                  asChild
-                  isActive={pathname === `/borrowers/${borrower.id}`}
-                  tooltip={{ children: borrower.name }}
-                  className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
-                >
-                  <Link href={`/borrowers/${borrower.id}`}>
-                    <User />
-                    <span>{borrower.name}</span>
-                  </Link>
-                </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
         </SidebarMenu>
       </SidebarContent>
       <SidebarFooter className="items-center">
