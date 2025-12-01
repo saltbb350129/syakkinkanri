@@ -11,6 +11,11 @@ export type Borrower = {
   createdAt?: any;
 };
 
+export type Repayment = {
+  paid: boolean;
+  date: any; // Can be a server timestamp
+};
+
 export type Debt = {
   id: string;
   amount: number;
@@ -22,7 +27,7 @@ export type Debt = {
   loanReason?: string;
   loanAgreementUrl?: string; // Will store the Data URL of the image
   installments: number; // Number of payments
-  repayments: { paid: boolean; date?: any }[]; // Array to track each payment
+  repayments: Repayment[]; // Array to track each payment
   createdAt?: any;
   updatedAt?: any;
 };

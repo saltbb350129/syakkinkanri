@@ -2,11 +2,11 @@
 
 import { useParams } from 'next/navigation';
 import { useDoc, useCollection, useFirestore } from '@/firebase';
-import { doc, collection, deleteDoc, DocumentData } from 'firebase/firestore';
-import type { Borrower, Debt } from '@/lib/types';
+import { doc, collection, deleteDoc, updateDoc, DocumentData, serverTimestamp } from 'firebase/firestore';
+import type { Borrower, Debt, Repayment } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal } from 'lucide-react';
+import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, CalendarCheck } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -26,6 +26,15 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Label } from '@/components/ui/label';
 import { buttonVariants } from '@/components/ui/button';
 import { DebtForm } from '@/components/debts/debt-form';
 import { useIsMobile } from '@/hooks/use-mobile';
@@ -33,7 +42,7 @@ import { Separator } from '@/components/ui/separator';
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
-const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void }) => (
+const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void }) => (
     <Card className="mt-8">
     <CardContent className="pt-6">
       <Table>
@@ -45,6 +54,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: 
             <TableHead>借入理由</TableHead>
             <TableHead>最終期日</TableHead>
             <TableHead>借用書</TableHead>
+            <TableHead>返済状況</TableHead>
             <TableHead><span className="sr-only">アクション</span></TableHead>
           </TableRow>
         </TableHeader>
@@ -70,6 +80,12 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: 
                     '-'
                   )}
                 </TableCell>
+                 <TableCell>
+                  <Button variant="outline" size="sm" onClick={() => onOpenRepayments(debt)}>
+                    <CalendarCheck className="mr-2 h-4 w-4" />
+                    確認
+                  </Button>
+                </TableCell>
                 <TableCell className="text-right">
                     <DropdownMenu>
                     <DropdownMenuTrigger asChild>
@@ -93,7 +109,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: 
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={7} className="text-center">
+              <TableCell colSpan={8} className="text-center">
                 この借り手にはまだ借金がありません。
               </TableCell>
             </TableRow>
@@ -104,7 +120,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: 
   </Card>
 );
 
-const MobileDebtCards = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void }) => (
+const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void }) => (
     <div className="mt-6 space-y-4">
         {debts && debts.length > 0 ? (
             debts.map(debt => (
@@ -160,6 +176,12 @@ const MobileDebtCards = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: (
                             </div>
                          )}
                     </CardContent>
+                     <CardFooter>
+                        <Button variant="outline" size="sm" className="w-full" onClick={() => onOpenRepayments(debt)}>
+                            <CalendarCheck className="mr-2 h-4 w-4" />
+                            返済状況を確認
+                        </Button>
+                    </CardFooter>
                 </Card>
             ))
         ) : (
@@ -181,6 +203,7 @@ export default function BorrowerDetailPage() {
   // Dialog states
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: (Partial<Debt> & { borrowerId: string }) | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
+  const [repaymentDialogState, setRepaymentDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
 
   // Memoized Firestore references
   const borrowerDocRef = useMemo(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
@@ -231,12 +254,32 @@ export default function BorrowerDetailPage() {
     setDeleteDialogState({ open: false });
   }, [db, borrowerId]);
   
+  const handleRepaymentChange = useCallback(async (debt: Debt, index: number, isPaid: boolean) => {
+    if (!db || !borrowerId) return;
+
+    const newRepayments = [...debt.repayments];
+    newRepayments[index] = { paid: isPaid, date: isPaid ? serverTimestamp() : null };
+
+    const debtDocRef = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
+    await updateDoc(debtDocRef, { repayments: newRepayments });
+
+    // Optimistically update local state
+    setRepaymentDialogState(prevState => ({
+        ...prevState,
+        debt: prevState.debt ? { ...prevState.debt, repayments: newRepayments } : undefined
+    }));
+  }, [db, borrowerId]);
+
   const openEditDialog = (debt: Debt) => {
     setDialogState({ open: true, debt: { ...debt, borrowerId: borrowerId as string } });
   }
 
   const openDeleteDialog = (debt: Debt) => {
     setDeleteDialogState({ open: true, debt });
+  }
+
+  const openRepaymentsDialog = (debt: Debt) => {
+    setRepaymentDialogState({ open: true, debt });
   }
 
   const isLoading = borrowerLoading || debtsLoading || allBorrowersLoading;
@@ -301,9 +344,9 @@ export default function BorrowerDetailPage() {
       </div>
 
        { isMobile ? (
-            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} />
+            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} onOpenRepayments={openRepaymentsDialog}/>
        ) : (
-            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} />
+            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} onOpenRepayments={openRepaymentsDialog} />
        )}
 
       <DebtForm
@@ -329,6 +372,31 @@ export default function BorrowerDetailPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      
+      <Dialog open={repaymentDialogState.open} onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}>
+        <DialogContent>
+            <DialogHeader>
+                <DialogTitle>返済スケジュール</DialogTitle>
+                <DialogDescription>
+                    各回の返済状況をチェックしてください。
+                </DialogDescription>
+            </DialogHeader>
+            <div className="space-y-4 py-4">
+                {repaymentDialogState.debt?.repayments.map((repayment, index) => (
+                    <div key={index} className="flex items-center space-x-2">
+                        <Checkbox
+                            id={`repayment-${index}`}
+                            checked={repayment.paid}
+                            onCheckedChange={(checked) => handleRepaymentChange(repaymentDialogState.debt!, index, !!checked)}
+                        />
+                        <Label htmlFor={`repayment-${index}`} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                            {index + 1}回目の返済
+                        </Label>
+                    </div>
+                ))}
+            </div>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
