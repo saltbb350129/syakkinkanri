@@ -41,7 +41,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
-import { format } from 'date-fns';
+import { format, fromUnixTime, differenceInDays } from 'date-fns';
 import { useAuthRole } from '@/hooks/use-auth-role';
 
 
@@ -211,6 +211,37 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCli
 
 type LocalPaymentRecord = Omit<PaymentRecord, 'id'> & { isPaid: boolean };
 
+// 延滞チェックロジックをここに移動
+function isDelinquent(debt: Debt): boolean {
+  if (debt.status === '完済') {
+    return false;
+  }
+  
+  const now = new Date();
+  
+  // Determine the reference date: last payment date or issue date.
+  let referenceDate: Date | null = null;
+
+  if (debt.lastPaymentDate) {
+    if (typeof debt.lastPaymentDate.toDate === 'function') {
+        referenceDate = debt.lastPaymentDate.toDate();
+    } else {
+        referenceDate = new Date(debt.lastPaymentDate);
+    }
+  } else {
+    // If no payments have been made, use the issue date.
+    referenceDate = new Date(debt.issueDate);
+  }
+
+  if (!referenceDate || isNaN(referenceDate.getTime())) {
+    return false;
+  }
+  
+  const days = differenceInDays(now, referenceDate);
+  return days >= 60;
+}
+
+
 function RepaymentDialog({
   isOpen,
   onOpenChange,
@@ -294,11 +325,11 @@ function RepaymentDialog({
     const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
 
     try {
-        // 1. 既存のレコードをすべて削除
+        // 1. Delete existing records
         const snapshot = await getDocs(recordsRef);
         snapshot.docs.forEach(docSnap => batch.delete(doc(recordsRef, docSnap.id)));
 
-        // 2. UIでチェックされているレコードだけを新規作成
+        // 2. Create new records from UI
         const paidRecords = localRecords.filter(record => record.isPaid);
         paidRecords.forEach(record => {
             const newDocRef = doc(recordsRef);
@@ -310,17 +341,30 @@ function RepaymentDialog({
         
         await batch.commit();
 
-        // 3. 未返済残高を更新
+        // 3. Update outstanding balance
         const totalLoanAmount = debt.amount + (debt.fee || 0);
         const singleInstallmentAmount = totalLoanAmount / debt.installments;
         const totalPaidAmount = paidRecords.length * singleInstallmentAmount;
-        const newOutstandingBalance = totalLoanAmount - totalPaidAmount;
+        const newOutstandingBalance = Math.max(0, totalLoanAmount - totalPaidAmount); // Ensure it doesn't go below zero
         
-        // 4. 借金ステータスを更新
+        // 4. Update debt status
+        const paidDates = paidRecords
+          .map(r => r.paymentDate)
+          .filter(d => d)
+          .map(d => new Date(d!).getTime());
+
+        const lastPaymentDate = paidDates.length > 0 ? new Date(Math.max(...paidDates)) : null;
+
+        const debtForStatusCheck: Debt = {
+            ...debt,
+            outstandingBalance: newOutstandingBalance,
+            lastPaymentDate: lastPaymentDate
+        };
+        
         let newStatus: Debt['status'] = 'アクティブ';
         if (newOutstandingBalance <= 0) {
             newStatus = '完済';
-        } else if (isDelinquent({ ...debt, lastPaymentDate: new Date() })) { // 仮のチェック
+        } else if (isDelinquent(debtForStatusCheck)) {
             newStatus = '延滞';
         }
         
@@ -328,7 +372,6 @@ function RepaymentDialog({
             outstandingBalance: newOutstandingBalance,
             status: newStatus
         });
-        
 
         onSuccessfulSave();
         onOpenChange(false);
@@ -407,14 +450,6 @@ function RepaymentDialog({
     </Dialog>
   );
 }
-
-// 延滞チェックロジックをここに移動するか、libからインポート
-function isDelinquent(debt: Debt): boolean {
-  // この関数は外部から lastPaymentDate が注入されることを期待
-  // 簡単のため、ここではダミーのロジックやインポートを仮定
-  return false; 
-}
-
 
 export default function BorrowerDetailPage() {
   const { borrowerId } = useParams();
