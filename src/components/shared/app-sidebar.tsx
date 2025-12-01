@@ -12,6 +12,7 @@ import {
   SidebarSeparator,
   SidebarGroup,
   SidebarGroupLabel,
+  useSidebar, // <<< インポート
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
@@ -55,6 +56,7 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
+  const { setOpenMobile } = useSidebar(); // <<< サイドバーの状態を管理するフック
 
   const allDebtsQuery = useMemo(() => (db ? collectionGroup(db, 'debts') : null), [db]);
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
@@ -137,6 +139,11 @@ export function AppSidebar() {
     router.push('/login');
   };
 
+  const handleLinkClick = () => {
+    setOpenMobile(false); // <<< モバイル表示時にサイドバーを閉じる
+  };
+
+
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader>
@@ -152,7 +159,7 @@ export function AppSidebar() {
                   tooltip={{ children: item.label }}
                   className={pathname.startsWith(item.href) ? 'btn-gradient' : ''}
                 >
-                  <Link href={item.href}>
+                  <Link href={item.href} onClick={handleLinkClick}>
                     <item.icon />
                     <span>{item.label}</span>
                   </Link>
@@ -179,7 +186,7 @@ export function AppSidebar() {
                   className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
                   tooltip={{ children: borrower.name }}
                 >
-                  <Link href={`/borrowers/${borrower.id}`}>
+                  <Link href={`/borrowers/${borrower.id}`} onClick={handleLinkClick}>
                     <span className="truncate">{borrower.name}</span>
                   </Link>
                 </SidebarMenuButton>
