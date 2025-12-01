@@ -263,7 +263,7 @@ function RepaymentDialog({
       <DialogContent className="max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>返済スケジュール</DialogTitle>
-          <DialogDescription>各回の返済状況と日付を記録してください。</DialogDescription>
+          <DialogDescription>各回の返済状況と日付を記録してください。変更は自動で保存されます。</DialogDescription>
         </DialogHeader>
         <div className="flex-grow overflow-y-auto space-y-4 py-4 pr-6">
           {localRepayments.map((repayment, index) => (
@@ -518,3 +518,5 @@ export default function BorrowerDetailPage() {
     </>
   );
 }
+
+    

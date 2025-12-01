@@ -13,9 +13,6 @@ export function isDelinquent(debt: Debt): boolean {
     return false;
   }
 
-  const issueDate = parseISO(debt.issueDate);
-  const today = new Date();
-
   // Find the first unpaid installment index.
   const firstUnpaidIndex = debt.repayments.findIndex(repayment => !repayment.paid);
 
@@ -26,11 +23,15 @@ export function isDelinquent(debt: Debt): boolean {
 
   // Calculate the due date for the first unpaid installment.
   // The first installment (index 0) is due 1 month after the issue date.
+  const issueDate = parseISO(debt.issueDate);
   const firstUnpaidDueDate = addMonths(issueDate, firstUnpaidIndex + 1);
 
   // Calculate the date that is exactly 2 months after the due date.
   const delinquencyThresholdDate = addMonths(firstUnpaidDueDate, 2);
+  const today = new Date();
 
   // If today's date is on or after the delinquency threshold date, the debt is delinquent.
   return today >= delinquencyThresholdDate;
 }
+
+    
