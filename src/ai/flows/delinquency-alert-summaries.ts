@@ -21,7 +21,7 @@ const DelinquencySummaryInputSchema = z.object({
       dueDate: z.string().describe('支払い期日。'),
       contactInfo: z.string().describe('借り手の連絡先情報。'),
     })
-  ).describe('借金の延滞アラートの配列。'),
+  ).describe('最後の返済から2ヶ月以上経過した、注意が必要な借金の延滞アラートの配列。'),
 });
 export type DelinquencySummaryInput = z.infer<typeof DelinquencySummaryInputSchema>;
 
@@ -29,7 +29,7 @@ const DelinquencySummaryOutputSchema = z.object({
   summary: z
     .string()
     .describe(
-      '最も重要な延滞借金の簡潔な要約。借り手の名前、借金ID、延滞額、潜在的な影響を含む。'
+      '最もリスクの高い延滞案件を1つか2つ選び、具体的なアクションを提案する簡潔な要約。例えば、「〇〇さんの返済が2ヶ月以上確認できていません。貸倒リスクを避けるため、一度連絡することをお勧めします。」のように記述する。'
     ),
 });
 export type DelinquencySummaryOutput = z.infer<typeof DelinquencySummaryOutputSchema>;
@@ -44,12 +44,19 @@ const prompt = ai.definePrompt({
   name: 'delinquencySummaryPrompt',
   input: {schema: DelinquencySummaryInputSchema},
   output: {schema: DelinquencySummaryOutputSchema},
-  prompt: `あなたは借金監視システムであり、借金の延滞アラートを受け取り、短い要約を出力します。
+  prompt: `あなたは優秀な債権回収コンサルタントです。
+以下の「注意が必要な延滞アラート」のリストの中から、最もリスクが高いと思われる案件を1つか2つ選び出し、具体的なアクションを提案する簡潔な要約を作成してください。
 
-  要約には、借り手の名前、借金ID、延滞額を含める必要があります。
+延滞アラートは、最終返済日から2ヶ月以上が経過したものをリストアップしています。
 
-  延滞アラート: {{alerts}}
-  `,
+要約の例:
+「〇〇さん（借金ID: xxx）の返済が2ヶ月以上確認できていません。貸倒リスクを避けるため、一度連絡を取ることをお勧めします。」
+
+# 注意が必要な延滞アラート
+{{#each alerts}}
+- 借り手: {{borrowerName}}, 借金ID: {{loanId}}, 未返済残高: {{amountOverdue}}円, 最終期日: {{dueDate}}
+{{/each}}
+`,
 });
 
 const delinquencySummaryFlow = ai.defineFlow(
