@@ -1,5 +1,6 @@
+'use client';
+
 import { Debt } from './types';
-import { parseISO, addMonths } from 'date-fns';
 
 /**
  * Checks if a debt is delinquent.
@@ -13,25 +14,28 @@ export function isDelinquent(debt: Debt): boolean {
     return false;
   }
 
-  // Find the first unpaid installment index.
+  // Find the index of the first unpaid installment.
   const firstUnpaidIndex = debt.repayments.findIndex(repayment => !repayment.paid);
 
-  // If all repayments are paid, it's not delinquent.
+  // If all installments are paid, it's not delinquent.
   if (firstUnpaidIndex === -1) {
     return false;
   }
-
+  
   // Calculate the due date for the first unpaid installment.
   // The first installment (index 0) is due 1 month after the issue date.
-  const issueDate = parseISO(debt.issueDate);
-  const firstUnpaidDueDate = addMonths(issueDate, firstUnpaidIndex + 1);
+  const issueDate = new Date(debt.issueDate);
+  // We need to add (firstUnpaidIndex + 1) months to the issue date.
+  // new Date() handles month overflow correctly (e.g., month 12 becomes Jan of next year).
+  const dueDate = new Date(issueDate.getFullYear(), issueDate.getMonth() + firstUnpaidIndex + 1, issueDate.getDate());
 
   // Calculate the date that is exactly 2 months after the due date.
-  const delinquencyThresholdDate = addMonths(firstUnpaidDueDate, 2);
+  // This is the date when the debt becomes officially "delinquent" by our definition.
+  const delinquencyThresholdDate = new Date(dueDate.getFullYear(), dueDate.getMonth() + 2, dueDate.getDate());
+
   const today = new Date();
+  today.setHours(0, 0, 0, 0); // Normalize today's date to the beginning of the day
 
   // If today's date is on or after the delinquency threshold date, the debt is delinquent.
   return today >= delinquencyThresholdDate;
 }
-
-    
