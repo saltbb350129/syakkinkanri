@@ -2,8 +2,8 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore } from '@/firebase';
-import { doc, collection, deleteDoc, updateDoc, DocumentData, serverTimestamp, writeBatch } from 'firebase/firestore';
-import type { Borrower, Debt, Repayment } from '@/lib/types';
+import { doc, collection, deleteDoc, updateDoc, DocumentData, serverTimestamp, writeBatch, addDoc, getDocs } from 'firebase/firestore';
+import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, CalendarCheck, CalendarIcon, Trash2 } from 'lucide-react';
@@ -41,12 +41,13 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
-import { format, fromUnixTime, isValid } from 'date-fns';
+import { format, fromUnixTime, isValid, addMonths } from 'date-fns';
+import { useUserRole } from '@/hooks/use-user-role';
 
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
-const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void }) => (
+const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void, canEdit: boolean }) => (
     <Card className="mt-8">
     <CardContent className="pt-6">
       <Table>
@@ -59,7 +60,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts
             <TableHead>最終期日</TableHead>
             <TableHead>借用書</TableHead>
             <TableHead>返済状況</TableHead>
-            <TableHead><span className="sr-only">アクション</span></TableHead>
+             {canEdit && <TableHead><span className="sr-only">アクション</span></TableHead>}
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -90,30 +91,32 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts
                     確認
                   </Button>
                 </TableCell>
-                <TableCell className="text-right">
-                    <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" className="h-8 w-8 p-0">
-                        <span className="sr-only">メニューを開く</span>
-                        <MoreHorizontal className="h-4 w-4" />
-                        </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => onEdit(debt)}>編集</DropdownMenuItem>
-                        <DropdownMenuItem 
-                        className="text-destructive"
-                        onClick={() => onDelete(debt)}
-                        >
-                        削除
-                        </DropdownMenuItem>
-                    </DropdownMenuContent>
-                    </DropdownMenu>
-                </TableCell>
+                {canEdit && (
+                    <TableCell className="text-right">
+                        <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                            <Button variant="ghost" className="h-8 w-8 p-0">
+                            <span className="sr-only">メニューを開く</span>
+                            <MoreHorizontal className="h-4 w-4" />
+                            </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end">
+                            <DropdownMenuItem onClick={() => onEdit(debt)}>編集</DropdownMenuItem>
+                            <DropdownMenuItem 
+                            className="text-destructive"
+                            onClick={() => onDelete(debt)}
+                            >
+                            削除
+                            </DropdownMenuItem>
+                        </DropdownMenuContent>
+                        </DropdownMenu>
+                    </TableCell>
+                )}
               </TableRow>
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={8} className="text-center">
+              <TableCell colSpan={canEdit ? 8 : 7} className="text-center">
                 この借り手にはまだ借金がありません。
               </TableCell>
             </TableRow>
@@ -124,7 +127,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts
   </Card>
 );
 
-const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void }) => (
+const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void, canEdit: boolean }) => (
     <div className="mt-6 space-y-4">
         {debts && debts.length > 0 ? (
             debts.map(debt => (
@@ -141,7 +144,8 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts:
                                     {' '}未返済
                                 </CardDescription>
                             </div>
-                            <DropdownMenu>
+                           {canEdit && (
+                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
                                     <Button variant="ghost" className="h-8 w-8 p-0">
                                     <span className="sr-only">メニューを開く</span>
@@ -158,6 +162,7 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts:
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
+                           )}
                         </div>
                     </CardHeader>
                     <CardContent>
@@ -198,79 +203,122 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts:
     </div>
 );
 
-type LocalRepayment = {
-  paid: boolean;
-  date: Date | null;
+type LocalPaymentRecord = {
+    id?: string; // Document ID from Firestore
+    installmentNumber: number;
+    paymentDate: Date | null;
+    isPaid: boolean;
 };
 
 function RepaymentDialog({
   isOpen,
   onOpenChange,
   debt,
-  onSave,
+  borrowerId,
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   debt?: Debt;
-  onSave: (debtId: string, repayments: LocalRepayment[]) => Promise<void>;
+  borrowerId: string;
 }) {
-  const [localRepayments, setLocalRepayments] = useState<LocalRepayment[]>([]);
+  const db = useFirestore();
+  const [localRecords, setLocalRecords] = useState<LocalPaymentRecord[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+  const { role } = useUserRole();
+  const canEdit = role === 'admin' || role === 'editor';
 
+  const generateInstallmentDates = (issueDateStr: string, installments: number): Date[] => {
+    const issueDate = new Date(issueDateStr);
+    return Array.from({ length: installments }, (_, i) => addMonths(issueDate, i + 1));
+  };
+  
   useEffect(() => {
-    if (isOpen && debt) {
-      // Initialize local state from debt prop
-      const initialRepayments = debt.repayments.map(r => {
-        let date: Date | null = null;
-        if (r.date && typeof r.date.seconds === 'number') {
-          // Firestore Timestamp
-          const d = fromUnixTime(r.date.seconds);
-          if (isValid(d)) {
-            date = d;
-          }
-        } else if (r.date instanceof Date && isValid(r.date)) {
-          // JavaScript Date object
-          date = r.date;
-        }
-        return { paid: r.paid, date };
-      });
-      setLocalRepayments(initialRepayments);
-    }
-  }, [debt, isOpen]);
+    if (!isOpen || !debt || !db) return;
+    
+    const fetchRecords = async () => {
+        setIsLoading(true);
+        const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
+        const snapshot = await getDocs(recordsRef);
+        const existingRecords = new Map(snapshot.docs.map(doc => {
+            const data = doc.data() as PaymentRecord;
+            return [data.installmentNumber, { ...data, id: doc.id, paymentDate: data.paymentDate?.toDate() }];
+        }));
+
+        const installmentDates = generateInstallmentDates(debt.issueDate, debt.installments);
+        
+        const allRecords: LocalPaymentRecord[] = installmentDates.map((date, index) => {
+            const installmentNumber = index + 1;
+            const existing = existingRecords.get(installmentNumber);
+            return {
+                id: existing?.id,
+                installmentNumber: installmentNumber,
+                isPaid: !!existing,
+                paymentDate: existing?.paymentDate || null,
+            };
+        });
+        
+        setLocalRecords(allRecords);
+        setIsLoading(false);
+    };
+
+    fetchRecords();
+  }, [isOpen, debt, borrowerId, db]);
+
 
   const handlePaidChange = (index: number, isPaid: boolean) => {
-    const updatedRepayments = [...localRepayments];
-    const currentRepayment = updatedRepayments[index];
+    if (!canEdit) return;
+    const updatedRecords = [...localRecords];
+    const currentRecord = updatedRecords[index];
     
-    updatedRepayments[index] = {
-      ...currentRepayment,
-      paid: isPaid,
-      // If unchecking, clear the date. If checking, set today's date if no date was previously set.
-      date: isPaid ? (currentRepayment.date || new Date()) : null,
+    updatedRecords[index] = {
+      ...currentRecord,
+      isPaid: isPaid,
+      paymentDate: isPaid ? (currentRecord.paymentDate || new Date()) : null,
     };
-    setLocalRepayments(updatedRepayments);
+    setLocalRecords(updatedRecords);
   };
   
   const handleDateChange = (index: number, date: Date | undefined) => {
-    if(!date) return;
-    const updatedRepayments = [...localRepayments];
-    updatedRepayments[index] = { ...updatedRepayments[index], date: date };
-    setLocalRepayments(updatedRepayments);
+    if(!date || !canEdit) return;
+    const updatedRecords = [...localRecords];
+    updatedRecords[index] = { ...updatedRecords[index], date: date };
+    setLocalRecords(updatedRecords);
   };
 
   const handleSave = async () => {
-    if (!debt) return;
+    if (!debt || !db || !canEdit) return;
     setIsSaving(true);
+    
+    const batch = writeBatch(db);
+    const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
+
+    for (const record of localRecords) {
+        if (record.isPaid && !record.id) { // New payment to be recorded
+            const newDocRef = doc(recordsRef);
+            batch.set(newDocRef, {
+                installmentNumber: record.installmentNumber,
+                paymentDate: record.paymentDate || serverTimestamp(),
+            });
+        } else if (!record.isPaid && record.id) { // Existing payment to be deleted
+            const docRef = doc(recordsRef, record.id);
+            batch.delete(docRef);
+        } else if (record.isPaid && record.id) { // Existing payment date might have changed
+            const docRef = doc(recordsRef, record.id);
+            batch.update(docRef, { paymentDate: record.paymentDate });
+        }
+    }
+    
     try {
-      await onSave(debt.id, localRepayments);
-      onOpenChange(false);
+        await batch.commit();
+        onOpenChange(false);
     } catch (error) {
-      console.error("Failed to save repayments:", error);
-      // Optionally, show a toast notification for the error
+        console.error("Failed to save repayments:", error);
     } finally {
-      setIsSaving(false);
+        setIsSaving(false);
     }
   };
+
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
@@ -279,50 +327,57 @@ function RepaymentDialog({
           <DialogTitle>返済スケジュール</DialogTitle>
           <DialogDescription>各回の返済状況をチェックし、日付を入力してください。</DialogDescription>
         </DialogHeader>
-        <div className="flex-grow overflow-y-auto space-y-4 py-4 pr-6">
-          {localRepayments.map((repayment, index) => (
-            <div key={index} className="flex items-center justify-between space-x-2">
-              <div className="flex items-center space-x-3">
-                <Checkbox
-                  id={`repayment-${index}`}
-                  checked={repayment.paid}
-                  onCheckedChange={(checked) => handlePaidChange(index, !!checked)}
-                />
-                <Label htmlFor={`repayment-${index}`} className="min-w-[80px] text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                  {index + 1}回目の返済
-                </Label>
-              </div>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant={"outline"}
-                    className={cn(
-                      "w-[200px] justify-start text-left font-normal",
-                      !repayment.date && "text-muted-foreground"
-                    )}
-                    disabled={!repayment.paid}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {repayment.date ? format(repayment.date, "PPP") : <span>日付を選択</span>}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0">
-                  <Calendar
-                    mode="single"
-                    selected={repayment.date || undefined}
-                    onSelect={(date) => handleDateChange(index, date)}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
+        {isLoading ? (
+            <div className="flex-grow flex items-center justify-center">Loading...</div>
+        ) : (
+            <div className="flex-grow overflow-y-auto space-y-4 py-4 pr-6">
+            {localRecords.map((record, index) => (
+                <div key={index} className="flex items-center justify-between space-x-2">
+                <div className="flex items-center space-x-3">
+                    <Checkbox
+                    id={`repayment-${index}`}
+                    checked={record.isPaid}
+                    onCheckedChange={(checked) => handlePaidChange(index, !!checked)}
+                    disabled={!canEdit}
+                    />
+                    <Label htmlFor={`repayment-${index}`} className="min-w-[80px] text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                    {index + 1}回目の返済
+                    </Label>
+                </div>
+                <Popover>
+                    <PopoverTrigger asChild>
+                    <Button
+                        variant={"outline"}
+                        className={cn(
+                        "w-[200px] justify-start text-left font-normal",
+                        !record.paymentDate && "text-muted-foreground"
+                        )}
+                        disabled={!record.isPaid || !canEdit}
+                    >
+                        <CalendarIcon className="mr-2 h-4 w-4" />
+                        {record.paymentDate ? format(record.paymentDate, "PPP") : <span>日付を選択</span>}
+                    </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-auto p-0">
+                    <Calendar
+                        mode="single"
+                        selected={record.paymentDate || undefined}
+                        onSelect={(date) => handleDateChange(index, date)}
+                        initialFocus
+                    />
+                    </PopoverContent>
+                </Popover>
+                </div>
+            ))}
             </div>
-          ))}
-        </div>
+        )}
         <DialogFooter>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>キャンセル</Button>
-            <Button onClick={handleSave} disabled={isSaving}>
-              {isSaving ? '保存中...' : '保存して閉じる'}
-            </Button>
+            {canEdit && (
+                <Button onClick={handleSave} disabled={isSaving || isLoading}>
+                    {isSaving ? '保存中...' : '保存して閉じる'}
+                </Button>
+            )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -335,6 +390,8 @@ export default function BorrowerDetailPage() {
   const db = useFirestore();
   const router = useRouter();
   const isMobile = useIsMobile();
+  const { role } = useUserRole();
+  const canEdit = role === 'admin' || role === 'editor';
   
 
   // Dialog states
@@ -399,24 +456,29 @@ export default function BorrowerDetailPage() {
 
 
   const handleDeleteDebt = useCallback(async (debt?: Debt) => {
-    if (!debt?.id || !borrowerId || !db) return;
+    if (!debt?.id || !borrowerId || !db || !canEdit) return;
     
     const debtDoc = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
     await deleteDoc(debtDoc);
     
     setDeleteDebtDialogState({ open: false });
-  }, [db, borrowerId]);
+  }, [db, borrowerId, canEdit]);
   
   const handleDeleteBorrower = useCallback(async () => {
-    if (!borrowerId || !db) return;
+    if (!borrowerId || !db || !canEdit) return;
   
     const batch = writeBatch(db);
   
     // 1. Delete all subcollections (debts)
     if (debtsSnapshot) {
-      debtsSnapshot.docs.forEach((debtDoc) => {
+      for (const debtDoc of debtsSnapshot.docs) {
+         // Also delete paymentRecords sub-subcollection
+        const paymentRecordsRef = collection(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
+        const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
+        paymentRecordsSnapshot.docs.forEach(prDoc => batch.delete(prDoc.ref));
+
         batch.delete(debtDoc.ref);
-      });
+      }
     }
   
     // 2. Delete the main borrower document
@@ -427,21 +489,15 @@ export default function BorrowerDetailPage() {
     await batch.commit();
     setDeleteBorrowerDialogState(false);
     router.push('/debts');
-  }, [db, borrowerId, borrowerDocRef, debtsSnapshot, router]);
-
-  const handleSaveRepayments = useCallback(async (debtId: string, repayments: LocalRepayment[]) => {
-    if (!db || !borrowerId) return;
-
-    const debtDocRef = doc(db, 'borrowers', borrowerId as string, 'debts', debtId);
-    await updateDoc(debtDocRef, { repayments });
-  }, [db, borrowerId]);
-
+  }, [db, borrowerId, borrowerDocRef, debtsSnapshot, router, canEdit]);
 
   const openEditDialog = (debt: Debt) => {
+    if (!canEdit) return;
     setDialogState({ open: true, debt: { ...debt, borrowerId: borrowerId as string } });
   }
 
   const openDeleteDebtDialog = (debt: Debt) => {
+    if (!canEdit) return;
     setDeleteDebtDialogState({ open: true, debt });
   }
 
@@ -484,10 +540,12 @@ export default function BorrowerDetailPage() {
         title={borrower?.name || '借り手が見つかりません'}
         description={`${borrower?.name || 'この借り手'}の借金と返済状況の概要です。`}
       >
-        <Button variant="destructive" onClick={() => setDeleteBorrowerDialogState(true)}>
-          <Trash2 className="mr-2 h-4 w-4" />
-          借り手を削除
-        </Button>
+       {canEdit && (
+         <Button variant="destructive" onClick={() => setDeleteBorrowerDialogState(true)}>
+            <Trash2 className="mr-2 h-4 w-4" />
+            借り手を削除
+          </Button>
+       )}
       </PageHeader>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
@@ -517,9 +575,9 @@ export default function BorrowerDetailPage() {
       </div>
 
        { isMobile ? (
-            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog}/>
+            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} canEdit={canEdit} />
        ) : (
-            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} />
+            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} canEdit={canEdit} />
        )}
 
       <DebtForm
@@ -567,10 +625,8 @@ export default function BorrowerDetailPage() {
         isOpen={repaymentDialogState.open}
         onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}
         debt={repaymentDialogState.debt}
-        onSave={handleSaveRepayments}
+        borrowerId={borrowerId as string}
       />
     </>
   );
 }
-
-    

@@ -3,22 +3,38 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // 管理者 (あなたのUID)
+    // Helper functions to check user roles
     function isAdmin() {
-      return request.auth != null
-        && request.auth.uid == "IA8VP4JMiBQ5BkQ5JLaHaa0YwiZ2";
+      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
     }
 
+    function isEditor() {
+      return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
+    }
+    
+    // Allow admins and editors to read/write all documents
     match /{document=**} {
-      allow read, write: if isAdmin();
+      allow read, write: if isAdmin() || isEditor();
     }
   }
 }
 
 service firebase.storage {
   match /b/{bucket}/o {
+    
+    function isAdmin() {
+      // request.auth is available in storage rules
+      return exists(/databases/(default)/documents/roles_admin/$(request.auth.uid));
+    }
+
+    function isEditor() {
+      return exists(/databases/(default)/documents/roles_editor/$(request.auth.uid));
+    }
+
     match /{allPaths=**} {
-      allow read, write: if true;
+      // Admins can read and write. Editors can only read.
+      allow read: if isAdmin() || isEditor();
+      allow write: if isAdmin();
     }
   }
 }

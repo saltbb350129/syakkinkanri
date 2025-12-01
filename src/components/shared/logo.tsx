@@ -1,9 +1,12 @@
 'use client';
 import React, { useRef, useState, useEffect } from 'react';
+import { useUserRole } from '@/hooks/use-user-role'; // Import the hook
 
 export default function Logo() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [iconUrl, setIconUrl] = useState<string | null>(null);
+  const { role } = useUserRole(); // Get the user's role
+  const isAdmin = role === 'admin';
 
   // ページ読み込み時に localStorage から復元
   useEffect(() => {
@@ -14,7 +17,10 @@ export default function Logo() {
   }, []);
 
   const handleClick = () => {
-    fileInputRef.current?.click();
+    // Only allow admins to click and upload
+    if (isAdmin) {
+      fileInputRef.current?.click();
+    }
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -36,16 +42,18 @@ export default function Logo() {
   return (
     <div className="flex items-center gap-2 p-2">
       <div
-        className="group relative h-10 w-10 rounded-lg flex items-center justify-center cursor-pointer overflow-hidden border-2 border-dashed"
+        className={`group relative h-10 w-10 rounded-lg flex items-center justify-center overflow-hidden border-2 border-dashed ${isAdmin ? 'cursor-pointer' : 'cursor-default'}`}
         onClick={handleClick}
       >
-        <input
-          type="file"
-          ref={fileInputRef}
-          className="hidden"
-          accept="image/*"
-          onChange={handleChange}
-        />
+        {isAdmin && (
+          <input
+            type="file"
+            ref={fileInputRef}
+            className="hidden"
+            accept="image/*"
+            onChange={handleChange}
+          />
+        )}
         {iconUrl ? (
           <img src={iconUrl} alt="App Logo" className="h-full w-full object-cover rounded-lg" />
         ) : null}

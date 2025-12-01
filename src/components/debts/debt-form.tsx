@@ -53,6 +53,7 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useDropzone } from 'react-dropzone';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { useUserRole } from '@/hooks/use-user-role';
 
 const formSchema = z.object({
   borrowerId: z.string().min(1, { message: '借り手を選択または新規作成してください。' }),
@@ -84,6 +85,8 @@ const toDataURL = (file: File): Promise<string> =>
 export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) {
   const db = useFirestore();
   const { toast } = useToast();
+  const { role } = useUserRole();
+  const isAdmin = role === 'admin';
 
   const [newBorrowerName, setNewBorrowerName] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -107,6 +110,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       'application/pdf': ['.pdf'],
     },
     maxFiles: 1,
+    disabled: !isAdmin, // Disable dropzone for non-admins
   });
 
   const form = useForm<DebtFormValues>({
@@ -202,8 +206,10 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       borrowerId = formValues.borrowerId;
   
       let fileDataUrl: string | null = debt?.loanAgreementUrl || null;
-      if (selectedFile) {
+      if (isAdmin && selectedFile) {
         fileDataUrl = await toDataURL(selectedFile);
+      } else if (isAdmin && preview === null) {
+        fileDataUrl = null;
       }
   
       const debtData: any = {
@@ -216,13 +222,14 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       
       if (debt?.id) {
         const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
-        await updateDoc(debtRef, debtData);
+        // When editing, do not overwrite fields that are not in the form
+        const { borrowerId: _, ...updateData } = debtData;
+        await updateDoc(debtRef, updateData);
       } else {
         const newDebtData = {
             ...debtData,
             status: 'アクティブ',
             outstandingBalance: values.amount + values.fee,
-            repayments: Array(values.installments).fill({ paid: false, date: null }),
             createdAt: serverTimestamp(),
         }
         await addDoc(collection(db, 'borrowers', borrowerId, 'debts'), newDebtData);
@@ -403,32 +410,43 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                 <div
                   {...getRootProps()}
                   className={cn(
-                    "flex justify-center items-center w-full px-6 py-4 border-2 border-dashed rounded-md cursor-pointer hover:border-primary transition-colors",
-                    isDragActive && "border-primary bg-primary/10"
+                    "flex justify-center items-center w-full px-6 py-4 border-2 border-dashed rounded-md",
+                    isAdmin && "cursor-pointer hover:border-primary transition-colors",
+                    isDragActive && isAdmin && "border-primary bg-primary/10"
                   )}
                 >
                   <input {...getInputProps()} />
                   {preview ? (
                     <div className="relative w-full h-48">
                       <Image src={preview} alt="プレビュー" fill style={{ objectFit: 'contain' }} />
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="icon"
-                        className="absolute top-1 right-1 h-6 w-6"
-                        onClick={removeFile}
-                      >
-                        <XCircle className="h-4 w-4" />
-                      </Button>
+                      {isAdmin && (
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="icon"
+                          className="absolute top-1 right-1 h-6 w-6"
+                          onClick={removeFile}
+                        >
+                          <XCircle className="h-4 w-4" />
+                        </Button>
+                      )}
                     </div>
                   ) : (
-                    <div className="flex flex-col items-center gap-2 text-center text-muted-foreground">
-                      <UploadCloud className="h-8 w-8" />
-                      <p className="font-semibold">クリックまたはドラッグ&ドロップ</p>
-                      <p className="text-xs">JPG, PNG, PDFなど</p>
-                    </div>
+                    isAdmin ? (
+                      <div className="flex flex-col items-center gap-2 text-center text-muted-foreground">
+                        <UploadCloud className="h-8 w-8" />
+                        <p className="font-semibold">クリックまたはドラッグ&ドロップ</p>
+                        <p className="text-xs">JPG, PNG, PDFなど</p>
+                      </div>
+                    ) : (
+                       <div className="flex flex-col items-center gap-2 text-center text-muted-foreground">
+                        <FileIcon className="h-8 w-8" />
+                        <p>借用書なし</p>
+                      </div>
+                    )
                   )}
                 </div>
+                 {!isAdmin && <p className="text-xs text-muted-foreground mt-2">管理者のみが借用書をアップロードできます。</p>}
               </FormItem>
             </form>
           </Form>
