@@ -3,7 +3,7 @@
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore } from '@/firebase';
 import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp } from 'firebase/firestore';
-import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
+import type { Borrower, Debt } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, CalendarCheck, CalendarIcon, Trash2 } from 'lucide-react';
@@ -41,8 +41,9 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
-import { format, addMonths } from 'date-fns';
+import { format } from 'date-fns';
 import { useAuthRole } from '@/hooks/use-auth-role';
+import type { PaymentRecord } from '@/lib/types';
 
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -229,11 +230,6 @@ function RepaymentDialog({
   const [isSaving, setIsSaving] = useState(false);
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
-
-  const generateInstallmentDates = (issueDateStr: string, installments: number): Date[] => {
-    const issueDate = new Date(issueDateStr);
-    return Array.from({ length: installments }, (_, i) => addMonths(issueDate, i + 1));
-  };
   
   useEffect(() => {
     if (!isOpen || !debt || !db) return;
@@ -398,7 +394,7 @@ export default function BorrowerDetailPage() {
   const { borrowerId } = useParams();
   const db = useFirestore();
   const router = useRouter();
-  const isMobile = useIsIsMobile();
+  const isMobile = useIsMobile();
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   
