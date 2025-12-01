@@ -10,7 +10,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="ja" className="dark">
+    <html lang="ja">
       <head>
         <title>借金管理</title>
         <meta name="description" content="個人の借金管理アプリケーションです。" />
