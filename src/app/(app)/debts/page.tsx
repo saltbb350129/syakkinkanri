@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
+import { Skeleton } from '@/components/ui/skeleton';
 
 type AggregatedDebt = Partial<Debt> & {
     id?: string; // debt id
@@ -41,9 +42,11 @@ export default function DebtsPage() {
   const { data: borrowers, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
   const { data: allDebts, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
+  const isLoading = borrowersLoading || debtsLoading;
+
   const aggregatedDebts: AggregatedDebt[] = useMemo(() => {
-    // データが完全に読み込まれるまで処理を開始しない
-    if (!borrowers || !allDebts) return [];
+    // データが完全に読み込まれるまで、またはロード中の場合は処理を開始しない
+    if (isLoading || !borrowers || !allDebts) return [];
 
     // 借り手IDと名前のマップを作成し、高速に名前を検索できるようにする
     const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
@@ -75,9 +78,9 @@ export default function DebtsPage() {
         }));
 
     // 借金があるエントリとないエントリを結合して返す
-    return [...debtsWithBorrowerInfo, ...borrowersWithoutDebts];
+    return [...debtsWithBorrowerInfo, ...borrowersWithoutDebts].sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
 
-  }, [allDebts, borrowers]);
+  }, [allDebts, borrowers, isLoading]);
 
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
@@ -102,8 +105,6 @@ export default function DebtsPage() {
     e.stopPropagation();
     setDeleteDialogState({ open: true, debt });
   }
-
-  const isLoading = borrowersLoading || debtsLoading;
 
   return (
     <>
@@ -131,8 +132,22 @@ export default function DebtsPage() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
-                <TableRow>
-                    <TableCell colSpan={6} className="text-center">読み込み中...</TableCell>
+                <>
+                  <TableRow>
+                    <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                  </TableRow>
+                </>
+              ) : aggregatedDebts.length === 0 ? (
+                 <TableRow>
+                    <TableCell colSpan={6} className="text-center text-muted-foreground">
+                      まだ借金や借り手は登録されていません。
+                    </TableCell>
                 </TableRow>
               ) : (
                 aggregatedDebts.map((item, index) => (
