@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore } from '@/firebase';
-import { doc, collection, deleteDoc, updateDoc, DocumentData, serverTimestamp, writeBatch, addDoc, getDocs } from 'firebase/firestore';
+import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -41,7 +41,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
-import { format, fromUnixTime, isValid, addMonths } from 'date-fns';
+import { format, addMonths } from 'date-fns';
 import { useAuthRole } from '@/hooks/use-auth-role';
 
 
@@ -215,11 +215,13 @@ function RepaymentDialog({
   onOpenChange,
   debt,
   borrowerId,
+  onSuccessfulSave,
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   debt?: Debt;
   borrowerId: string;
+  onSuccessfulSave: () => void;
 }) {
   const db = useFirestore();
   const [localRecords, setLocalRecords] = useState<LocalPaymentRecord[]>([]);
@@ -242,12 +244,12 @@ function RepaymentDialog({
         const snapshot = await getDocs(recordsRef);
         const existingRecords = new Map(snapshot.docs.map(doc => {
             const data = doc.data() as PaymentRecord;
-            return [data.installmentNumber, { ...data, id: doc.id, paymentDate: data.paymentDate?.toDate() }];
+            // Ensure data.paymentDate is converted from Firestore Timestamp to JS Date
+            const paymentDate = data.paymentDate?.toDate ? data.paymentDate.toDate() : new Date(data.paymentDate);
+            return [data.installmentNumber, { ...data, id: doc.id, paymentDate }];
         }));
-
-        const installmentDates = generateInstallmentDates(debt.issueDate, debt.installments);
         
-        const allRecords: LocalPaymentRecord[] = installmentDates.map((date, index) => {
+        const allRecords: LocalPaymentRecord[] = Array.from({ length: debt.installments }, (_, index) => {
             const installmentNumber = index + 1;
             const existing = existingRecords.get(installmentNumber);
             return {
@@ -293,24 +295,31 @@ function RepaymentDialog({
     const batch = writeBatch(db);
     const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
 
+    // Create a map of existing records on Firestore for quick lookup
+    const snapshot = await getDocs(recordsRef);
+    const existingRecordsOnDb = new Map(snapshot.docs.map(doc => [doc.data().installmentNumber, doc.id]));
+
     for (const record of localRecords) {
-        if (record.isPaid && !record.id) { // New payment to be recorded
+        const existingDocId = existingRecordsOnDb.get(record.installmentNumber);
+
+        if (record.isPaid && !existingDocId) { // New payment to be recorded
             const newDocRef = doc(recordsRef);
             batch.set(newDocRef, {
                 installmentNumber: record.installmentNumber,
                 paymentDate: record.paymentDate || serverTimestamp(),
             });
-        } else if (!record.isPaid && record.id) { // Existing payment to be deleted
-            const docRef = doc(recordsRef, record.id);
+        } else if (!record.isPaid && existingDocId) { // Existing payment to be deleted
+            const docRef = doc(recordsRef, existingDocId);
             batch.delete(docRef);
-        } else if (record.isPaid && record.id) { // Existing payment date might have changed
-            const docRef = doc(recordsRef, record.id);
+        } else if (record.isPaid && existingDocId) { // Existing payment date might have changed
+            const docRef = doc(recordsRef, existingDocId);
             batch.update(docRef, { paymentDate: record.paymentDate });
         }
     }
     
     try {
         await batch.commit();
+        onSuccessfulSave(); // Notify parent to refetch data
         onOpenChange(false);
     } catch (error) {
         console.error("Failed to save repayments:", error);
@@ -389,10 +398,12 @@ export default function BorrowerDetailPage() {
   const { borrowerId } = useParams();
   const db = useFirestore();
   const router = useRouter();
-  const isMobile = useIsMobile();
+  const isMobile = useIsIsMobile();
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   
+  // State to force re-fetching of payment records
+  const [recordsVersion, setRecordsVersion] = useState(0);
 
   // Dialog states
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: (Partial<Debt> & { borrowerId: string }) | null }>({ open: false, debt: null });
@@ -402,7 +413,7 @@ export default function BorrowerDetailPage() {
 
   // Memoized Firestore references
   const borrowerDocRef = useMemo(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
-  const debtsQuery = useMemo(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId]);
+  const debtsQuery = useMemo(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId, recordsVersion]); // Add recordsVersion dependency
   const allBorrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
 
 
@@ -469,7 +480,7 @@ export default function BorrowerDetailPage() {
   
     const batch = writeBatch(db);
   
-    // 1. Delete all subcollections (debts)
+    // 1. Delete all subcollections (debts and their subcollections)
     if (debtsSnapshot) {
       for (const debtDoc of debtsSnapshot.docs) {
          // Also delete paymentRecords sub-subcollection
@@ -504,6 +515,12 @@ export default function BorrowerDetailPage() {
   const openRepaymentsDialog = (debt: Debt) => {
     setRepaymentDialogState({ open: true, debt });
   }
+  
+  const handleRepaymentsSave = () => {
+    // Increment version to trigger refetch in useCollection
+    setRecordsVersion(v => v + 1);
+  };
+
 
   const isLoading = borrowerLoading || debtsLoading || allBorrowersLoading;
 
@@ -626,6 +643,7 @@ export default function BorrowerDetailPage() {
         onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}
         debt={repaymentDialogState.debt}
         borrowerId={borrowerId as string}
+        onSuccessfulSave={handleRepaymentsSave}
       />
     </>
   );
