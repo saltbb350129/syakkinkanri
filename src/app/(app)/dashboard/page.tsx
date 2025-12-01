@@ -3,7 +3,6 @@
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
-import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
 import { useCollection, useFirestore } from '@/firebase';
 import { collection, collectionGroup, Query, DocumentData } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
@@ -115,10 +114,6 @@ export default function DashboardPage() {
                 />
             </>
         )}
-      </div>
-
-      <div className="grid gap-6 mt-8 lg:grid-cols-3">
-        <DelinquencyAnalyzer alerts={delinquencyAlerts} isLoading={isLoading} />
       </div>
     </>
   );
