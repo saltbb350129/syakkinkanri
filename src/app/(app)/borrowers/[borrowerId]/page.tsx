@@ -203,7 +203,7 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }:
     </div>
 );
 
-type LocalPaymentRecord = Omit<PaymentRecord, 'id'>;
+type LocalPaymentRecord = Omit<PaymentRecord, 'id'> & { isPaid: boolean };
 
 function RepaymentDialog({
   isOpen,
@@ -219,7 +219,6 @@ function RepaymentDialog({
   onSuccessfulSave: () => void;
 }) {
   const db = useFirestore();
-  // This state now only holds records that *are* paid or *will be* paid.
   const [localRecords, setLocalRecords] = useState<LocalPaymentRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -229,44 +228,55 @@ function RepaymentDialog({
   useEffect(() => {
     if (!isOpen || !debt || !db) return;
     
-    const fetchRecords = async () => {
+    const fetchAndSetRecords = async () => {
         setIsLoading(true);
         const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
         const snapshot = await getDocs(recordsRef);
         const existingRecords = snapshot.docs.map(doc => {
-            const data = doc.data() as PaymentRecord;
-            const paymentDate = data.paymentDate?.toDate ? data.paymentDate.toDate() : new Date(data.paymentDate);
-            return { installmentNumber: data.installmentNumber, paymentDate };
+            const data = doc.data() as Omit<PaymentRecord, 'id'>;
+            return {
+                installmentNumber: data.installmentNumber,
+                paymentDate: data.paymentDate?.toDate ? data.paymentDate.toDate() : new Date(data.paymentDate),
+                isPaid: true
+            };
+        });
+
+        const allPossibleRecords: LocalPaymentRecord[] = Array.from({ length: debt.installments }, (_, i) => {
+            const installmentNumber = i + 1;
+            const existing = existingRecords.find(r => r.installmentNumber === installmentNumber);
+            return existing || {
+                installmentNumber,
+                paymentDate: null,
+                isPaid: false
+            };
         });
         
-        setLocalRecords(existingRecords);
+        setLocalRecords(allPossibleRecords);
         setIsLoading(false);
     };
 
-    fetchRecords();
+    fetchAndSetRecords();
   }, [isOpen, debt, borrowerId, db]);
 
 
   const handlePaidChange = (installmentNumber: number, isPaid: boolean) => {
     if (!canEdit) return;
-    
-    if (isPaid) {
-        // Add a new record if it's not already there
-        if (!localRecords.some(r => r.installmentNumber === installmentNumber)) {
-            setLocalRecords([...localRecords, { installmentNumber, paymentDate: new Date() }]);
-        }
-    } else {
-        // Remove the record
-        setLocalRecords(localRecords.filter(r => r.installmentNumber !== installmentNumber));
-    }
+    setLocalRecords(prevRecords =>
+        prevRecords.map(r =>
+            r.installmentNumber === installmentNumber
+                ? { ...r, isPaid, paymentDate: isPaid && !r.paymentDate ? new Date() : (isPaid ? r.paymentDate : null) }
+                : r
+        )
+    );
   };
   
   const handleDateChange = (installmentNumber: number, date: Date | undefined) => {
-    if(!date || !canEdit) return;
-    const updatedRecords = localRecords.map(r => 
-        r.installmentNumber === installmentNumber ? { ...r, paymentDate: date } : r
+    if(!canEdit) return;
+    setLocalRecords(prevRecords =>
+        prevRecords.map(r =>
+            r.installmentNumber === installmentNumber ? { ...r, paymentDate: date || null } : r
+        )
     );
-    setLocalRecords(updatedRecords);
   };
 
   const handleSave = async () => {
@@ -276,24 +286,25 @@ function RepaymentDialog({
     const batch = writeBatch(db);
     const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
 
-    // 1. Delete all existing records for this debt to ensure a clean slate
-    const snapshot = await getDocs(recordsRef);
-    snapshot.docs.forEach(doc => {
-        batch.delete(doc.ref);
-    });
-
-    // 2. Add only the records that are currently marked as paid in the UI state
-    for (const record of localRecords) {
-        const newDocRef = doc(recordsRef); // Create a new doc reference each time
-        batch.set(newDocRef, {
-            installmentNumber: record.installmentNumber,
-            paymentDate: record.paymentDate || serverTimestamp(),
-        });
-    }
-    
     try {
+        // 1. 既存のレコードをすべて削除
+        const snapshot = await getDocs(recordsRef);
+        snapshot.docs.forEach(docSnap => batch.delete(doc(recordsRef, docSnap.id)));
+
+        // 2. UIでチェックされているレコードだけを新規作成
+        localRecords
+        .filter(record => record.isPaid)
+        .forEach(record => {
+            const newDocRef = doc(recordsRef);
+            batch.set(newDocRef, {
+            installmentNumber: record.installmentNumber,
+            // 過去日が選択されていればそれを使い、なければサーバータイムスタンプ
+            paymentDate: record.paymentDate ? new Date(record.paymentDate) : serverTimestamp(),
+            });
+        });
+
         await batch.commit();
-        onSuccessfulSave(); // Notify parent to refetch data
+        onSuccessfulSave();
         onOpenChange(false);
     } catch (error) {
         console.error("Failed to save repayments:", error);
@@ -314,11 +325,8 @@ function RepaymentDialog({
             <div className="flex-grow flex items-center justify-center">Loading...</div>
         ) : (
             <div className="flex-grow overflow-y-auto space-y-4 py-4 pr-6">
-            {Array.from({ length: debt?.installments || 0 }, (_, index) => {
-                const installmentNumber = index + 1;
-                const record = localRecords.find(r => r.installmentNumber === installmentNumber);
-                const isPaid = !!record;
-                const paymentDate = record?.paymentDate || null;
+            {localRecords.map(record => {
+                const { installmentNumber, isPaid, paymentDate } = record;
 
                 return (
                     <div key={installmentNumber} className="flex items-center justify-between space-x-2">
@@ -344,13 +352,13 @@ function RepaymentDialog({
                             disabled={!isPaid || !canEdit}
                         >
                             <CalendarIcon className="mr-2 h-4 w-4" />
-                            {paymentDate ? format(paymentDate, "PPP") : <span>日付を選択</span>}
+                            {paymentDate ? format(new Date(paymentDate), "PPP") : <span>日付を選択</span>}
                         </Button>
                         </PopoverTrigger>
                         <PopoverContent className="w-auto p-0">
                         <Calendar
                             mode="single"
-                            selected={paymentDate || undefined}
+                            selected={paymentDate ? new Date(paymentDate) : undefined}
                             onSelect={(date) => handleDateChange(installmentNumber, date)}
                             initialFocus
                         />

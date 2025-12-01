@@ -18,10 +18,9 @@ export function isDelinquent(debt: Debt): boolean {
   let referenceDate: Date | null = null;
 
   if (debt.lastPaymentDate) {
-    // Firestore Timestamps need to be converted to JS Date objects.
-    // It can be a Firestore Timestamp or a JS Date object from the form.
-    if (debt.lastPaymentDate.seconds) {
-        referenceDate = fromUnixTime(debt.lastPaymentDate.seconds);
+    // The date can be a JS Date object from the map, or a Firestore Timestamp if coming directly.
+    if (typeof debt.lastPaymentDate.toDate === 'function') {
+        referenceDate = debt.lastPaymentDate.toDate();
     } else {
         referenceDate = new Date(debt.lastPaymentDate);
     }

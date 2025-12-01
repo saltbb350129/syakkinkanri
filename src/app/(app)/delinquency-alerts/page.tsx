@@ -40,7 +40,12 @@ export default function DelinquencyAlertsPage() {
       if (data.paymentDate?.seconds) {
         paymentDate = fromUnixTime(data.paymentDate.seconds);
       } else if (data.paymentDate) {
-        paymentDate = new Date(data.paymentDate);
+        try {
+            paymentDate = new Date(data.paymentDate);
+            if(isNaN(paymentDate.getTime())) paymentDate = null;
+        } catch (e) {
+            paymentDate = null;
+        }
       }
 
       if (!paymentDate) return;
