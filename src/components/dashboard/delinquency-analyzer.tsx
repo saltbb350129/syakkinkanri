@@ -21,6 +21,7 @@ export function DelinquencyAnalyzer({ alerts, isLoading }: DelinquencyAnalyzerPr
   const handleAnalysis = () => {
     startTransition(async () => {
       setError(null);
+      setSummary(null);
       if (alerts.length === 0) {
         setError('分析対象の延滞アラートがありません。');
         return;
