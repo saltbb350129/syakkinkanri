@@ -103,8 +103,7 @@
         },
         "loanAgreementUrl": {
           "type": "string",
-          "format": "uri",
-          "description": "URL of the uploaded loan agreement document."
+          "description": "Data URL of the uploaded loan agreement document."
         },
         "installments": {
           "type": "number",
@@ -214,6 +213,6 @@
         }
       }
     ],
-    "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently. The core entity is `Borrower`. Each borrower document can contain a `debts` subcollection. This allows a single borrower to have multiple, distinct debts, each with its own reason, terms, and repayment schedule, which is a more scalable and organized approach. Loan agreements are stored in Firebase Storage, and their URLs are saved within the corresponding `Debt` document."
+    "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently. The core entity is `Borrower`. Each borrower document can contain a `debts` subcollection. This allows a single borrower to have multiple, distinct debts, each with its own reason, terms, and repayment schedule, which is a more scalable and organized approach. Loan agreements are stored as Data URLs within the corresponding `Debt` document."
   }
 }

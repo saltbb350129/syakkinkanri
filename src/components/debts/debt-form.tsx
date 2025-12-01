@@ -51,9 +51,7 @@ import {
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
-import { getStorage, ref, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { useDropzone } from 'react-dropzone';
-import { v4 as uuidv4 } from 'uuid';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
 
@@ -64,7 +62,6 @@ const formSchema = z.object({
     installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。' }),
     issueDate: z.date({ required_error: '貸付日を入力してください。' }),
     loanReason: z.string().optional(),
-    loanAgreementFile: z.instanceof(File).optional(),
 });
   
 type DebtFormValues = z.infer<typeof formSchema>;
@@ -78,19 +75,27 @@ type DebtFormProps = {
 
 export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) {
   const db = useFirestore();
-  const storage = getStorage();
   const { toast } = useToast();
 
   const [newBorrowerName, setNewBorrowerName] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [isUploading, setIsUploading] = useState(false);
-  const [existingAgreementUrl, setExistingAgreementUrl] = useState<string | null>(null);
+  const [agreementDataUrl, setAgreementDataUrl] = useState<string | null>(null);
+  const [fileName, setFileName] = useState<string | null>(null);
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
-      setFile(acceptedFiles[0]);
+      const file = acceptedFiles[0];
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const dataUrl = reader.result as string;
+        setAgreementDataUrl(dataUrl);
+        setFileName(file.name);
+        if (debt?.id) {
+          localStorage.setItem(`loan-agreement-${debt.id}`, JSON.stringify({ name: file.name, url: dataUrl }));
+        }
+      };
+      reader.readAsDataURL(file);
     }
-  }, []);
+  }, [debt?.id]);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -115,6 +120,10 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
 
   useEffect(() => {
     if (isOpen) {
+        setAgreementDataUrl(null);
+        setFileName(null);
+        setNewBorrowerName('');
+
         if (debt) {
             form.reset({
                 borrowerId: debt.borrowerId,
@@ -124,7 +133,16 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                 issueDate: debt.issueDate ? new Date(debt.issueDate) : new Date(),
                 loanReason: debt.loanReason,
             });
-            setExistingAgreementUrl(debt.loanAgreementUrl || null);
+            // Try to load from localStorage first
+            const savedAgreement = debt.id ? localStorage.getItem(`loan-agreement-${debt.id}`) : null;
+            if (savedAgreement) {
+              const { name, url } = JSON.parse(savedAgreement);
+              setFileName(name);
+              setAgreementDataUrl(url);
+            } else if (debt.loanAgreementUrl) {
+              setAgreementDataUrl(debt.loanAgreementUrl);
+              setFileName("アップロード済みのファイル");
+            }
         } else {
             form.reset({
                 borrowerId: '',
@@ -134,11 +152,6 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                 issueDate: new Date(),
                 loanReason: '',
             });
-        }
-        setFile(null);
-        setNewBorrowerName('');
-        if (!debt) {
-          setExistingAgreementUrl(null);
         }
     }
   }, [debt, isOpen, form]);
@@ -174,7 +187,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             borrowerId = newId;
         } else {
              toast({ variant: 'destructive', title: 'エラー', description: '借り手の作成に失敗したため、保存できませんでした。' });
-             return; // Stop if borrower creation failed
+             return;
         }
     }
 
@@ -182,25 +195,6 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     if (!borrowerId) {
         toast({ variant: 'destructive', title: 'エラー', description: '借り手を選択または新規作成してください。' });
         return;
-    }
-
-    let loanAgreementUrl = debt?.loanAgreementUrl;
-
-    if (file) {
-      setIsUploading(true);
-      try {
-        const fileExtension = file.name.split('.').pop();
-        const storageRef = ref(storage, `loan-agreements/${uuidv4()}.${fileExtension}`);
-        const snapshot = await uploadBytes(storageRef, file);
-        loanAgreementUrl = await getDownloadURL(snapshot.ref);
-      } catch (error) {
-        console.error('File upload error: ', error);
-        toast({ variant: 'destructive', title: 'エラー', description: 'ファイルアップロードに失敗しました。' });
-        setIsUploading(false);
-        return;
-      } finally {
-        setIsUploading(false);
-      }
     }
 
     try {
@@ -211,7 +205,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             issueDate: format(values.issueDate, 'yyyy-MM-dd'),
             dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
             loanReason: values.loanReason,
-            loanAgreementUrl: loanAgreementUrl || '',
+            loanAgreementUrl: agreementDataUrl || '',
             status: 'アクティブ' as const,
             outstandingBalance: values.amount + values.fee,
             repayments: Array(values.installments).fill({ paid: false, date: null }),
@@ -219,15 +213,19 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             updatedAt: serverTimestamp(),
         };
 
-        if (debt?.id) { // This is an existing debt, we are editing it.
+        if (debt?.id) {
             const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
             const { createdAt, ...updateData } = debtData;
             await updateDoc(debtRef, { ...updateData, updatedAt: serverTimestamp() });
             toast({ title: '成功', description: '借金情報が更新されました。' });
-        } else { // This is a new debt
+        } else {
             const debtsRef = collection(db, 'borrowers', borrowerId, 'debts');
-            await addDoc(debtsRef, debtData);
+            const newDebt = await addDoc(debtsRef, debtData);
             toast({ title: '成功', description: '新しい借金が追加されました。' });
+            // Save to local storage with the new ID
+            if (agreementDataUrl) {
+                localStorage.setItem(`loan-agreement-${newDebt.id}`, JSON.stringify({ name: fileName, url: agreementDataUrl }));
+            }
         }
 
         setIsOpen(false);
@@ -240,6 +238,15 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       });
     }
   }
+
+  const removeFile = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    setAgreementDataUrl(null);
+    setFileName(null);
+    if(debt?.id) {
+      localStorage.removeItem(`loan-agreement-${debt.id}`);
+    }
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -399,47 +406,23 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                   )}
                 >
                   <input {...getInputProps()} />
-                  {isUploading ? (
-                    <div className="flex flex-col items-center gap-2">
-                      <Loader2 className="h-8 w-8 animate-spin text-primary" />
-                      <p className="text-sm text-muted-foreground">アップロード中...</p>
-                    </div>
-                  ) : file ? (
+                  {fileName ? (
                     <div className="flex items-center gap-2 text-green-600">
                       <FileIcon className="h-8 w-8" />
-                      <span className="font-medium">{file.name}</span>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-muted-foreground hover:text-destructive"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setFile(null);
-                        }}
-                      >
-                        <XCircle className="h-5 w-5" />
-                      </Button>
-                    </div>
-                  ) : existingAgreementUrl ? (
-                    <div className="flex items-center gap-2 text-blue-600">
-                      <FileIcon className="h-8 w-8" />
-                      <a
-                        href={existingAgreementUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="font-medium underline"
+                      <a 
+                        href={agreementDataUrl!} 
+                        target="_blank" 
+                        rel="noopener noreferrer" 
                         onClick={(e) => e.stopPropagation()}
+                        className="font-medium underline"
                       >
-                        アップロード済みファイル
+                        {fileName}
                       </a>
                       <Button
                         variant="ghost"
                         size="icon"
                         className="text-muted-foreground hover:text-destructive"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setExistingAgreementUrl(null);
-                        }}
+                        onClick={removeFile}
                       >
                         <XCircle className="h-5 w-5" />
                       </Button>
@@ -465,9 +448,9 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             type="submit"
             form="debt-form"
             className="btn-gradient"
-            disabled={form.formState.isSubmitting || isUploading}
+            disabled={form.formState.isSubmitting}
           >
-            {(form.formState.isSubmitting || isUploading) && (
+            {form.formState.isSubmitting && (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             )}
             保存
