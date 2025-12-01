@@ -1,9 +1,10 @@
+
 'use client';
 
 import { useMemo } from 'react';
 import { useCollection, useFirestore } from '@/firebase';
 import { collection, collectionGroup } from 'firebase/firestore';
-import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
+import type { Debt, Borrower, DelinquencyAlert, PaymentRecord } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
 import { fromUnixTime } from 'date-fns';
 
@@ -19,37 +20,44 @@ export default function DelinquencyAlertsPage() {
 
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
   const allDebtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
-  
+  const paymentRecordsQuery = useMemo(() => db ? collectionGroup(db, 'paymentRecords') : null, [db]);
+
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
   const { data: allDebtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
+  const { data: paymentRecordsSnapshot, isLoading: paymentRecordsLoading } = useCollection<PaymentRecord>(paymentRecordsQuery);
 
-  const isLoading = borrowersLoading || debtsLoading;
+  const isLoading = borrowersLoading || debtsLoading || paymentRecordsLoading;
 
   const lastPaymentMap = useMemo(() => {
+    if (!paymentRecordsSnapshot) return new Map<string, Date>();
+  
     const map = new Map<string, Date>();
-    if (!allDebtsSnapshot) return map;
+  
+    paymentRecordsSnapshot.docs.forEach(doc => {
+      const data = doc.data();
+      let paymentDate: Date | null = null;
+      
+      if (data.paymentDate?.seconds) {
+        paymentDate = fromUnixTime(data.paymentDate.seconds);
+      } else if (data.paymentDate) {
+        paymentDate = new Date(data.paymentDate);
+      }
 
-    allDebtsSnapshot.docs.forEach(doc => {
-      const debtData = doc.data() as Debt;
-       if (debtData.repayments && Array.isArray(debtData.repayments)) {
-        const paidRepayments = debtData.repayments
-          .filter(r => r.paid && r.date)
-          .map(r => {
-            // Handle both Firestore Timestamp and JS Date string
-            if (r.date && typeof r.date.seconds === 'number') {
-              return fromUnixTime(r.date.seconds);
-            }
-            return new Date(r.date);
-          })
-          .sort((a, b) => b.getTime() - a.getTime());
-
-        if (paidRepayments.length > 0) {
-          map.set(doc.id, paidRepayments[0]);
-        }
+      if (!paymentDate) return;
+  
+      const debtId = doc.ref.parent.parent?.id;
+  
+      if (!debtId) return;
+  
+      const existingDate = map.get(debtId);
+      if (!existingDate || paymentDate > existingDate) {
+        map.set(debtId, paymentDate);
       }
     });
+  
     return map;
-  }, [allDebtsSnapshot]);
+  }, [paymentRecordsSnapshot]);
+
 
   const delinquentDebts: DelinquencyAlert[] = useMemo(() => {
     if (isLoading || !borrowersSnapshot || !allDebtsSnapshot) {
@@ -72,7 +80,7 @@ export default function DelinquencyAlertsPage() {
 
         const debtWithLastPayment = {
             ...debtData,
-            lastPaymentDate: lastPayment ? { toDate: () => lastPayment } : null,
+            lastPaymentDate: lastPayment,
         } as Debt;
 
         if (isDelinquent(debtWithLastPayment)) {
@@ -93,7 +101,7 @@ export default function DelinquencyAlertsPage() {
     <>
       <PageHeader
         title="延滞アラート"
-        description="最終返済日から2ヶ月以上が経過した借金の一覧です。"
+        description="最終返済日から60日以上が経過した借金の一覧です。"
       />
       <Card>
         <CardContent className="pt-6">

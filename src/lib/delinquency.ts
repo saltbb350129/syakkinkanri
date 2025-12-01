@@ -1,10 +1,13 @@
+
 'use client';
 
 import { Debt } from './types';
+import { fromUnixTime, differenceInDays } from 'date-fns';
 
 /**
- * Checks if a debt is delinquent based on the last payment date or issue date.
- * A debt is considered delinquent if the last payment (or issue date if no payments) was over 2 months ago.
+ * Checks if a debt is delinquent.
+ * A debt is considered delinquent if the last payment was over 2 months (60 days) ago,
+ * or if there are no payments and the issue date was over 60 days ago.
  * @param debt The debt object, which must include the lastPaymentDate.
  * @returns True if the debt is delinquent, false otherwise.
  */
@@ -16,19 +19,24 @@ export function isDelinquent(debt: Debt): boolean {
 
   if (debt.lastPaymentDate) {
     // Firestore Timestamps need to be converted to JS Date objects.
-    referenceDate = debt.lastPaymentDate.toDate ? debt.lastPaymentDate.toDate() : new Date(debt.lastPaymentDate);
+    // It can be a Firestore Timestamp or a JS Date object from the form.
+    if (debt.lastPaymentDate.seconds) {
+        referenceDate = fromUnixTime(debt.lastPaymentDate.seconds);
+    } else {
+        referenceDate = new Date(debt.lastPaymentDate);
+    }
   } else {
     // If no payments have been made, use the issue date.
     referenceDate = new Date(debt.issueDate);
   }
 
-  if (!referenceDate) {
+  if (!referenceDate || isNaN(referenceDate.getTime())) {
     return false;
   }
   
-  // Calculate the difference in months.
-  const diffMonths = (now.getFullYear() - referenceDate.getFullYear()) * 12 + (now.getMonth() - referenceDate.getMonth());
+  // Calculate the difference in days.
+  const days = differenceInDays(now, referenceDate);
 
-  // Return true if 2 or more months have passed.
-  return diffMonths >= 2;
+  // Return true if 60 or more days have passed.
+  return days >= 60;
 }

@@ -1,3 +1,4 @@
+
 'use client';
 
 import { PageHeader } from '@/components/shared/page-header';
@@ -5,7 +6,7 @@ import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { useCollection, useFirestore } from '@/firebase';
 import { collection, collectionGroup, Query, DocumentData } from 'firebase/firestore';
-import type { Debt, Borrower } from '@/lib/types';
+import type { Debt, Borrower, PaymentRecord } from '@/lib/types';
 import { useMemo } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -17,36 +18,45 @@ export default function DashboardPage() {
   
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
   const debtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
+  const paymentRecordsQuery = useMemo(() => db ? collectionGroup(db, 'paymentRecords') : null, [db]);
+
 
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
   const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
+  const { data: paymentRecordsSnapshot, isLoading: paymentRecordsLoading } = useCollection<PaymentRecord>(paymentRecordsQuery);
 
-  const isLoading = borrowersLoading || debtsLoading;
+  const isLoading = borrowersLoading || debtsLoading || paymentRecordsLoading;
 
   const lastPaymentMap = useMemo(() => {
+    if (!paymentRecordsSnapshot) return new Map<string, Date>();
+  
     const map = new Map<string, Date>();
-    if (!debtsSnapshot) return map;
+  
+    paymentRecordsSnapshot.docs.forEach(doc => {
+      const data = doc.data();
+      let paymentDate: Date | null = null;
+      
+      if (data.paymentDate?.seconds) {
+        paymentDate = fromUnixTime(data.paymentDate.seconds);
+      } else if (data.paymentDate) {
+        paymentDate = new Date(data.paymentDate);
+      }
 
-    debtsSnapshot.docs.forEach(doc => {
-      const debtData = doc.data() as Debt;
-      if (debtData.repayments && Array.isArray(debtData.repayments)) {
-        const paidRepayments = debtData.repayments
-          .filter(r => r.paid && r.date)
-          .map(r => {
-            if (r.date.seconds) { // Firestore Timestamp
-              return fromUnixTime(r.date.seconds);
-            }
-            return new Date(r.date); // Fallback for JS Date string
-          })
-          .sort((a, b) => b.getTime() - a.getTime());
-
-        if (paidRepayments.length > 0) {
-          map.set(doc.id, paidRepayments[0]);
-        }
+      if (!paymentDate) return;
+  
+      const debtId = doc.ref.parent.parent?.id;
+  
+      if (!debtId) return;
+  
+      const existingDate = map.get(debtId);
+      if (!existingDate || paymentDate > existingDate) {
+        map.set(debtId, paymentDate);
       }
     });
+  
     return map;
-  }, [debtsSnapshot]);
+  }, [paymentRecordsSnapshot]);
+
 
   const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount, uniqueBorrowers } = useMemo(() => {
     if (isLoading || !debtsSnapshot || !borrowersSnapshot) {
@@ -84,7 +94,7 @@ export default function DashboardPage() {
   
       const debtWithLastPayment = {
         ...debtData,
-        lastPaymentDate: lastPayment ? { toDate: () => lastPayment } : null,
+        lastPaymentDate: lastPayment
       } as Debt;
   
       return isDelinquent(debtWithLastPayment);

@@ -1,3 +1,4 @@
+
 'use client';
 
 import {
@@ -11,7 +12,6 @@ import {
   SidebarSeparator,
   SidebarGroup,
   SidebarGroupLabel,
-  SidebarMenuBadge,
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
@@ -27,16 +27,10 @@ import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
 import { collection, collectionGroup } from 'firebase/firestore';
-import type { Borrower, Debt } from '@/lib/types';
+import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { useMemo } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 import { fromUnixTime } from 'date-fns';
-
-const navItems = [
-  { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
-  { href: '/debts', icon: Landmark, label: '借金一覧' },
-  { href: '/delinquency-alerts', icon: AlertTriangle, label: '延滞アラート' },
-];
 
 const NeonBadge = ({ count }: { count: number }) => (
   <div
@@ -50,6 +44,12 @@ const NeonBadge = ({ count }: { count: number }) => (
   </div>
 );
 
+const navItems = [
+  { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
+  { href: '/debts', icon: Landmark, label: '借金一覧' },
+  { href: '/delinquency-alerts', icon: AlertTriangle, label: '延滞アラート' },
+];
+
 export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
@@ -58,9 +58,11 @@ export function AppSidebar() {
 
   const allDebtsQuery = useMemo(() => (db ? collectionGroup(db, 'debts') : null), [db]);
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
-  
+  const paymentRecordsQuery = useMemo(() => db ? collectionGroup(db, 'paymentRecords') : null, [db]);
+
   const { data: allDebtsSnapshot } = useCollection<Debt>(allDebtsQuery);
   const { data: borrowersSnapshot } = useCollection<Borrower>(borrowersQuery);
+  const { data: paymentRecordsSnapshot } = useCollection<PaymentRecord>(paymentRecordsQuery);
 
   const borrowers = useMemo(() => {
     if (!borrowersSnapshot) return [];
@@ -71,29 +73,36 @@ export function AppSidebar() {
   }, [borrowersSnapshot]);
 
   const lastPaymentMap = useMemo(() => {
+    if (!paymentRecordsSnapshot) return new Map<string, Date>();
+  
     const map = new Map<string, Date>();
-    if (!allDebtsSnapshot) return map;
+  
+    paymentRecordsSnapshot.docs.forEach(doc => {
+      const data = doc.data();
+      let paymentDate: Date | null = null;
+      
+      if (data.paymentDate?.seconds) {
+        paymentDate = fromUnixTime(data.paymentDate.seconds);
+      } else if (data.paymentDate) {
+        paymentDate = new Date(data.paymentDate);
+      }
 
-    allDebtsSnapshot.docs.forEach(doc => {
-      const debtData = doc.data() as Debt;
-       if (debtData.repayments && Array.isArray(debtData.repayments)) {
-        const paidRepayments = debtData.repayments
-          .filter(r => r.paid && r.date)
-          .map(r => {
-             if (r.date && typeof r.date.seconds === 'number') {
-              return fromUnixTime(r.date.seconds);
-            }
-            return new Date(r.date);
-          })
-          .sort((a, b) => b.getTime() - a.getTime());
-
-        if (paidRepayments.length > 0) {
-          map.set(doc.id, paidRepayments[0]);
-        }
+      if (!paymentDate) return;
+  
+      // debtId can be found from the path: .../borrowers/{bId}/debts/{dId}/paymentRecords/{prId}
+      const debtId = doc.ref.parent.parent?.id;
+  
+      if (!debtId) return;
+  
+      const existingDate = map.get(debtId);
+      if (!existingDate || paymentDate > existingDate) {
+        map.set(debtId, paymentDate);
       }
     });
+  
     return map;
-  }, [allDebtsSnapshot]);
+  }, [paymentRecordsSnapshot]);
+
 
   const delinquentCount = useMemo(() => {
     if (!allDebtsSnapshot) return 0;
@@ -105,12 +114,12 @@ export function AppSidebar() {
       if (debtData.status === '完済') {
         return false;
       }
-
+      
       const lastPayment = lastPaymentMap.get(debtId);
   
       const debtWithLastPayment = {
         ...debtData,
-        lastPaymentDate: lastPayment ? { toDate: () => lastPayment } : null,
+        lastPaymentDate: lastPayment,
       } as Debt;
   
       return isDelinquent(debtWithLastPayment);

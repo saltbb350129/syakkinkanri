@@ -19,7 +19,7 @@ export type Debt = {
   installments: number; // Number of payments
   createdAt?: any;
   updatedAt?: any;
-  lastPaymentDate?: any; // Optional field for delinquency calculation
+  lastPaymentDate?: any; // Optional field for delinquency calculation. Can be Date or Firestore Timestamp.
 };
 
 export type PaymentRecord = {
