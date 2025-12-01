@@ -47,7 +47,6 @@ export default function DebtsPage() {
   const isLoading = borrowersLoading || debtsLoading;
 
   useEffect(() => {
-    // データがロード中の場合や、まだデータがない場合は処理をスキップ
     if (isLoading || !borrowers || !allDebts) {
       return;
     }
@@ -88,7 +87,6 @@ export default function DebtsPage() {
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
   const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
-    // debtオブジェクトと、その中のid, borrowerIdが確実に存在する場合のみ削除を実行
     if (!debt || !debt.id || !debt.borrowerId || !db) return;
     
     const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
