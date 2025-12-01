@@ -6,7 +6,7 @@ import { doc, collection, deleteDoc, updateDoc, DocumentData, serverTimestamp } 
 import type { Borrower, Debt, Repayment } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, CalendarCheck } from 'lucide-react';
+import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, CalendarCheck, CalendarIcon } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -14,7 +14,7 @@ import { useMemo, useState, useCallback } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Button } from '@/components/ui/button';
+import { Button, buttonVariants } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import {
   AlertDialog,
@@ -32,13 +32,17 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogFooter,
 } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
-import { buttonVariants } from '@/components/ui/button';
 import { DebtForm } from '@/components/debts/debt-form';
 import { useIsMobile } from '@/hooks/use-mobile';
-import { Separator } from '@/components/ui/separator';
+import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
+import { Calendar } from '@/components/ui/calendar';
+import { cn } from '@/lib/utils';
+import { format, fromUnixTime } from 'date-fns';
+
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
@@ -194,6 +198,121 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts:
     </div>
 );
 
+type RepaymentWithDate = Repayment & { tempDate?: Date };
+
+function RepaymentDialog({
+  isOpen,
+  onOpenChange,
+  debt,
+  onRepaymentChange,
+}: {
+  isOpen: boolean;
+  onOpenChange: (isOpen: boolean) => void;
+  debt?: Debt;
+  onRepaymentChange: (debt: Debt, index: number, isPaid: boolean, date: Date | null) => void;
+}) {
+  const [localRepayments, setLocalRepayments] = useState<RepaymentWithDate[]>([]);
+
+  useEffect(() => {
+    if (debt) {
+      const initialRepayments = debt.repayments.map(r => {
+        let date = null;
+        if (r.date?.seconds) {
+            date = fromUnixTime(r.date.seconds);
+        } else if (r.date instanceof Date) {
+            date = r.date;
+        }
+        return { 
+            ...r, 
+            tempDate: date || undefined
+        };
+      });
+      setLocalRepayments(initialRepayments);
+    }
+  }, [debt]);
+
+  const handleDateChange = (index: number, date: Date | undefined) => {
+    const updatedRepayments = [...localRepayments];
+    updatedRepayments[index] = { ...updatedRepayments[index], tempDate: date };
+    setLocalRepayments(updatedRepayments);
+  };
+
+  const handlePaidChange = (index: number, isPaid: boolean) => {
+    const updatedRepayments = [...localRepayments];
+    const currentRepayment = updatedRepayments[index];
+    const dateToSave = isPaid ? (currentRepayment.tempDate || new Date()) : null;
+    
+    // Update local state first for immediate UI feedback
+    updatedRepayments[index] = { 
+        ...currentRepayment, 
+        paid: isPaid,
+        tempDate: isPaid ? dateToSave : undefined,
+    };
+    setLocalRepayments(updatedRepayments);
+
+    // Then trigger the Firestore update if a valid date is present for a paid item
+    if(isPaid && dateToSave) {
+        onRepaymentChange(debt!, index, isPaid, dateToSave);
+    } else if (!isPaid) {
+        onRepaymentChange(debt!, index, isPaid, null);
+    }
+  };
+
+  return (
+    <Dialog open={isOpen} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] flex flex-col">
+        <DialogHeader>
+          <DialogTitle>返済スケジュール</DialogTitle>
+          <DialogDescription>各回の返済状況と日付を記録してください。</DialogDescription>
+        </DialogHeader>
+        <div className="flex-grow overflow-y-auto space-y-4 py-4 pr-6">
+          {localRepayments.map((repayment, index) => (
+            <div key={index} className="flex items-center justify-between space-x-2">
+              <div className="flex items-center space-x-3">
+                <Checkbox
+                  id={`repayment-${index}`}
+                  checked={repayment.paid}
+                  onCheckedChange={(checked) => handlePaidChange(index, !!checked)}
+                />
+                <Label htmlFor={`repayment-${index}`} className="min-w-[80px] text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                  {index + 1}回目の返済
+                </Label>
+              </div>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={"outline"}
+                    className={cn(
+                      "w-[200px] justify-start text-left font-normal",
+                      !repayment.tempDate && "text-muted-foreground"
+                    )}
+                    disabled={!repayment.paid}
+                  >
+                    <CalendarIcon className="mr-2 h-4 w-4" />
+                    {repayment.tempDate ? format(repayment.tempDate, "PPP") : <span>日付を選択</span>}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent className="w-auto p-0">
+                  <Calendar
+                    mode="single"
+                    selected={repayment.tempDate}
+                    onSelect={(date) => handleDateChange(index, date)}
+                    initialFocus
+                  />
+                </PopoverContent>
+              </Popover>
+            </div>
+          ))}
+        </div>
+        <DialogFooter>
+            <Button onClick={() => onOpenChange(false)}>閉じる</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+
 export default function BorrowerDetailPage() {
   const { borrowerId } = useParams();
   const db = useFirestore();
@@ -235,15 +354,30 @@ export default function BorrowerDetailPage() {
 
   const stats = useMemo(() => {
     const list = Array.isArray(debts) ? debts : [];
-    if (!list) return { totalLoan: 0, outstandingBalance: 0, totalRepaid: 0, activeDebts: 0 };
+    if (!list || list.length === 0) return { totalLoan: 0, outstandingBalance: 0, totalRepaid: 0, activeDebts: 0 };
     
-    const totalLoan = list.reduce((sum, d) => sum + d.amount, 0);
-    const outstandingBalance = list.reduce((sum, d) => sum + d.outstandingBalance, 0);
-    const totalRepaid = totalLoan - outstandingBalance;
-    const activeDebts = list.filter(d => d.status === 'アクティブ' || d.status === '延滞').length;
-
-    return { totalLoan, outstandingBalance, totalRepaid, activeDebts };
+    return list.reduce((acc, d) => {
+        acc.totalLoan += d.amount || 0;
+        acc.outstandingBalance += d.outstandingBalance || 0;
+        if (d.status === 'アクティブ' || d.status === '延滞') {
+            acc.activeDebts += 1;
+        }
+        return acc;
+    }, { 
+        totalLoan: 0, 
+        outstandingBalance: 0,
+        totalRepaid: 0, // This will be calculated after reduction
+        activeDebts: 0
+    });
   }, [debts]);
+
+  const totalRepaid = useMemo(() => {
+    const list = Array.isArray(debts) ? debts : [];
+    const totalLoan = list.reduce((sum, d) => sum + (d.amount || 0), 0);
+    const outstandingBalance = list.reduce((sum, d) => sum + (d.outstandingBalance || 0), 0);
+    return totalLoan - outstandingBalance;
+  }, [debts]);
+
 
   const handleDelete = useCallback(async (debt?: Debt) => {
     if (!debt?.id || !borrowerId || !db) return;
@@ -254,21 +388,23 @@ export default function BorrowerDetailPage() {
     setDeleteDialogState({ open: false });
   }, [db, borrowerId]);
   
-  const handleRepaymentChange = useCallback(async (debt: Debt, index: number, isPaid: boolean) => {
+  const handleRepaymentChange = useCallback(async (debt: Debt, index: number, isPaid: boolean, date: Date | null) => {
     if (!db || !borrowerId) return;
 
     const newRepayments = [...debt.repayments];
-    newRepayments[index] = { paid: isPaid, date: isPaid ? serverTimestamp() : null };
+    newRepayments[index] = { paid: isPaid, date: isPaid ? date : null };
 
     const debtDocRef = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
     await updateDoc(debtDocRef, { repayments: newRepayments });
 
-    // Optimistically update local state
-    setRepaymentDialogState(prevState => ({
-        ...prevState,
-        debt: prevState.debt ? { ...prevState.debt, repayments: newRepayments } : undefined
-    }));
+    // Optimistically update local state for dialog
+    setRepaymentDialogState(prevState => {
+        if (!prevState.debt) return prevState;
+        const updatedDebt = { ...prevState.debt, repayments: newRepayments };
+        return { ...prevState, debt: updatedDebt };
+    });
   }, [db, borrowerId]);
+
 
   const openEditDialog = (debt: Debt) => {
     setDialogState({ open: true, debt: { ...debt, borrowerId: borrowerId as string } });
@@ -331,7 +467,7 @@ export default function BorrowerDetailPage() {
         />
         <StatCard
           title="返済済み総額"
-          value={currencyFormatter.format(stats.totalRepaid)}
+          value={currencyFormatter.format(totalRepaid)}
           icon={PiggyBank}
           description="これまでに返済された総額"
         />
@@ -373,30 +509,12 @@ export default function BorrowerDetailPage() {
         </AlertDialogContent>
       </AlertDialog>
       
-      <Dialog open={repaymentDialogState.open} onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}>
-        <DialogContent>
-            <DialogHeader>
-                <DialogTitle>返済スケジュール</DialogTitle>
-                <DialogDescription>
-                    各回の返済状況をチェックしてください。
-                </DialogDescription>
-            </DialogHeader>
-            <div className="space-y-4 py-4">
-                {repaymentDialogState.debt?.repayments.map((repayment, index) => (
-                    <div key={index} className="flex items-center space-x-2">
-                        <Checkbox
-                            id={`repayment-${index}`}
-                            checked={repayment.paid}
-                            onCheckedChange={(checked) => handleRepaymentChange(repaymentDialogState.debt!, index, !!checked)}
-                        />
-                        <Label htmlFor={`repayment-${index}`} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                            {index + 1}回目の返済
-                        </Label>
-                    </div>
-                ))}
-            </div>
-        </DialogContent>
-      </Dialog>
+      <RepaymentDialog
+        isOpen={repaymentDialogState.open}
+        onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}
+        debt={repaymentDialogState.debt}
+        onRepaymentChange={handleRepaymentChange}
+      />
     </>
   );
 }

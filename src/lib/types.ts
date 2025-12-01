@@ -13,7 +13,7 @@ export type Borrower = {
 
 export type Repayment = {
   paid: boolean;
-  date: any; // Can be a server timestamp
+  date: any; // Can be a server timestamp or a Date object
 };
 
 export type Debt = {
