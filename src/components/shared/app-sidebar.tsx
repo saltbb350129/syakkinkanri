@@ -11,6 +11,7 @@ import {
   SidebarSeparator,
   SidebarGroup,
   SidebarGroupLabel,
+  SidebarMenuBadge,
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
@@ -25,10 +26,11 @@ import { useAuth, useCollection, useFirestore } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
-import { collection } from 'firebase/firestore';
-import type { Borrower } from '@/lib/types';
+import { collection, collectionGroup } from 'firebase/firestore';
+import type { Borrower, Debt } from '@/lib/types';
 import { useState, useEffect, useMemo } from 'react';
 import { Query } from 'firebase/firestore';
+import { isDelinquent } from '@/lib/delinquency';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -43,7 +45,10 @@ export function AppSidebar() {
   const router = useRouter();
 
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+  const allDebtsQuery = useMemo(() => (db ? collectionGroup(db, 'debts') : null), [db]);
+  
   const { data: borrowersSnapshot } = useCollection<Borrower>(borrowersQuery);
+  const { data: allDebtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
   const borrowers = useMemo(() => {
     if (!borrowersSnapshot) return [];
@@ -52,6 +57,11 @@ export function AppSidebar() {
       ...doc.data(),
     }));
   }, [borrowersSnapshot]);
+
+  const delinquentCount = useMemo(() => {
+    if (!allDebtsSnapshot) return 0;
+    return allDebtsSnapshot.docs.filter(doc => isDelinquent({ id: doc.id, ...doc.data() } as Debt)).length;
+  }, [allDebtsSnapshot]);
 
 
   const handleLogout = async () => {
@@ -79,6 +89,9 @@ export function AppSidebar() {
                     <span>{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
+                 {item.href === '/delinquency-alerts' && delinquentCount > 0 && (
+                  <SidebarMenuBadge>{delinquentCount}</SidebarMenuBadge>
+                )}
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
