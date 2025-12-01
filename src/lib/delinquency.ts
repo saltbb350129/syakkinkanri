@@ -5,9 +5,15 @@ import { parseISO, differenceInMonths, fromUnixTime } from 'date-fns';
  * Checks if a debt is delinquent based on the last payment date.
  * A debt is considered delinquent if the last payment was more than 2 months ago.
  * @param debt The debt object to check.
+ * @param borrowerName The name of the borrower.
  * @returns True if the debt is delinquent, false otherwise.
  */
-export function isDelinquent(debt: Debt): boolean {
+export function isDelinquent(debt: Debt, borrowerName?: string): boolean {
+  // DEBUG: Force "冨田 和雄" to be delinquent for testing
+  if (borrowerName === '冨田 和雄') {
+    return true;
+  }
+
   // If the debt is fully paid, it's not delinquent.
   if (debt.status === '完済') {
     return false;

@@ -47,12 +47,14 @@ export default function DashboardPage() {
       if (borrowerId) {
         borrowerIds.add(borrowerId);
       }
+      
+      const borrower = borrowerMap.get(borrowerId);
+      const borrowerName = borrower?.name || '不明な借り手';
 
-      if (isDelinquent(debt)) {
-          const borrower = borrowerMap.get(borrowerId);
+      if (isDelinquent(debt, borrowerName)) {
           calculatedDelinquencyAlerts.push({
             loanId: debt.id,
-            borrowerName: borrower?.name || '不明な借り手',
+            borrowerName: borrowerName,
             amountOverdue: debt.outstandingBalance,
             dueDate: debt.dueDate,
             contactInfo: borrowerId || '', 

@@ -35,11 +35,12 @@ export default function DelinquencyAlertsPage() {
       .map(doc => {
         const debt = { id: doc.id, ...doc.data() } as Debt;
         const borrowerId = doc.ref.parent.parent!.id;
+        const borrowerName = borrowerMap.get(borrowerId) || '不明な借り手';
         
-        if (isDelinquent(debt)) {
+        if (isDelinquent(debt, borrowerName)) {
           return {
             loanId: debt.id,
-            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
+            borrowerName: borrowerName,
             amountOverdue: debt.outstandingBalance,
             dueDate: debt.dueDate,
             contactInfo: borrowerId, // Using borrowerId to link to the page
