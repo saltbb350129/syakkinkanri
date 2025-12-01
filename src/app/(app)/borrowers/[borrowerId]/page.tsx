@@ -56,6 +56,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }
             <TableHead>ステータス</TableHead>
             <TableHead>借入額</TableHead>
             <TableHead>未返済残高</TableHead>
+            <TableHead>月々の返済額</TableHead>
             <TableHead>借入理由</TableHead>
             <TableHead>最終期日</TableHead>
             <TableHead>借用書</TableHead>
@@ -74,6 +75,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }
                 </TableCell>
                 <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
                 <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
+                <TableCell>{currencyFormatter.format((debt.amount + (debt.fee || 0)) / debt.installments)}</TableCell>
                 <TableCell>{debt.loanReason || '-'}</TableCell>
                 <TableCell>{debt.dueDate}</TableCell>
                 <TableCell>
@@ -116,7 +118,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }
             ))
           ) : (
             <TableRow>
-              <TableCell colSpan={canEdit ? 8 : 7} className="text-center">
+              <TableCell colSpan={canEdit ? 9 : 8} className="text-center">
                 この借り手にはまだ借金がありません。
               </TableCell>
             </TableRow>
@@ -167,6 +169,10 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }:
                     </CardHeader>
                     <CardContent>
                          <div className="space-y-2 text-sm text-muted-foreground">
+                            <div className="flex justify-between">
+                                <span>月々の返済額:</span>
+                                <span>{currencyFormatter.format((debt.amount + (debt.fee || 0)) / debt.installments)}</span>
+                            </div>
                             <div className="flex justify-between">
                                 <span>借入理由:</span>
                                 <span>{debt.loanReason || '-'}</span>
