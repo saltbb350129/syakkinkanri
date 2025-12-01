@@ -5,6 +5,7 @@ import { useCollection, useFirestore } from '@/firebase';
 import { collection, collectionGroup, DocumentData } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
+import { fromUnixTime } from 'date-fns';
 
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent } from '@/components/ui/card';
@@ -24,6 +25,31 @@ export default function DelinquencyAlertsPage() {
 
   const isLoading = borrowersLoading || debtsLoading;
 
+  const lastPaymentMap = useMemo(() => {
+    const map = new Map<string, Date>();
+    if (!allDebtsSnapshot) return map;
+
+    allDebtsSnapshot.docs.forEach(doc => {
+      const debtData = doc.data() as Debt;
+      if (debtData.repayments && Array.isArray(debtData.repayments)) {
+        const paidRepayments = debtData.repayments
+          .filter(r => r.paid && r.date)
+          .map(r => {
+            if (r.date.seconds) { // Firestore Timestamp
+              return fromUnixTime(r.date.seconds);
+            }
+            return new Date(r.date); // Fallback for JS Date string
+          })
+          .sort((a, b) => b.getTime() - a.getTime());
+
+        if (paidRepayments.length > 0) {
+          map.set(doc.id, paidRepayments[0]);
+        }
+      }
+    });
+    return map;
+  }, [allDebtsSnapshot]);
+
   const delinquentDebts: DelinquencyAlert[] = useMemo(() => {
     if (isLoading || !borrowersSnapshot || !allDebtsSnapshot) {
       return [];
@@ -33,23 +59,35 @@ export default function DelinquencyAlertsPage() {
 
     return allDebtsSnapshot.docs
       .map(doc => {
-        const debt = { id: doc.id, ...doc.data() } as Debt;
+        const debtData = { id: doc.id, ...doc.data() } as Debt;
         const borrowerId = doc.ref.parent.parent!.id;
         const borrowerName = borrowerMap.get(borrowerId) || '不明な借り手';
         
-        if (isDelinquent(debt)) {
+        // Do not count completed debts as delinquent
+        if (debtData.status === '完済') {
+          return null;
+        }
+
+        const lastPayment = lastPaymentMap.get(debtData.id);
+
+        const debtWithLastPayment = {
+            ...debtData,
+            lastPaymentDate: lastPayment ? { toDate: () => lastPayment } : null,
+        } as Debt;
+
+        if (isDelinquent(debtWithLastPayment)) {
           return {
-            loanId: debt.id,
+            loanId: debtData.id,
             borrowerName: borrowerName,
-            amountOverdue: debt.outstandingBalance,
-            dueDate: debt.dueDate,
+            amountOverdue: debtData.outstandingBalance,
+            dueDate: debtData.dueDate,
             contactInfo: borrowerId, // Using borrowerId to link to the page
           };
         }
         return null;
       })
       .filter((d): d is DelinquencyAlert => d !== null);
-  }, [borrowersSnapshot, allDebtsSnapshot, isLoading]);
+  }, [borrowersSnapshot, allDebtsSnapshot, isLoading, lastPaymentMap]);
 
   return (
     <>

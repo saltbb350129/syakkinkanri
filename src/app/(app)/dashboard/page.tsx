@@ -5,10 +5,11 @@ import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { useCollection, useFirestore } from '@/firebase';
 import { collection, collectionGroup, Query, DocumentData } from 'firebase/firestore';
-import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
-import { useMemo, useState, useEffect } from 'react';
+import type { Debt, Borrower } from '@/lib/types';
+import { useMemo } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 import { Skeleton } from '@/components/ui/skeleton';
+import { fromUnixTime } from 'date-fns';
 
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -22,35 +23,72 @@ export default function DashboardPage() {
 
   const isLoading = borrowersLoading || debtsLoading;
 
+  const lastPaymentMap = useMemo(() => {
+    const map = new Map<string, Date>();
+    if (!debtsSnapshot) return map;
+
+    debtsSnapshot.docs.forEach(doc => {
+      const debtData = doc.data() as Debt;
+      if (debtData.repayments && Array.isArray(debtData.repayments)) {
+        const paidRepayments = debtData.repayments
+          .filter(r => r.paid && r.date)
+          .map(r => {
+            if (r.date.seconds) { // Firestore Timestamp
+              return fromUnixTime(r.date.seconds);
+            }
+            return new Date(r.date); // Fallback for JS Date string
+          })
+          .sort((a, b) => b.getTime() - a.getTime());
+
+        if (paidRepayments.length > 0) {
+          map.set(doc.id, paidRepayments[0]);
+        }
+      }
+    });
+    return map;
+  }, [debtsSnapshot]);
+
   const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount, uniqueBorrowers } = useMemo(() => {
     if (isLoading || !debtsSnapshot || !borrowersSnapshot) {
         return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0, uniqueBorrowers: 0 };
     }
     
-    const borrowerMap = new Map(borrowersSnapshot.docs.map(doc => [doc.id, doc.data()]));
     const debtsData = debtsSnapshot.docs.map(doc => ({ id: doc.id, ref: doc.ref, ...doc.data() } as Debt & { id: string, ref: DocumentData }));
     
     const borrowerIds = new Set<string>();
     let totalLent = 0;
     let outstandingBalance = 0;
     let activeDebts = 0;
-    let delinquentCount = 0;
 
     debtsData.forEach(debt => {
       totalLent += debt.amount;
       outstandingBalance += debt.outstandingBalance;
 
-      if(debt.status === 'アクティブ') activeDebts++;
+      if(debt.status === 'アクティブ' || debt.status === '延滞') activeDebts++;
       
       const borrowerId = debt.ref?.parent.parent?.id;
       if (borrowerId) {
         borrowerIds.add(borrowerId);
       }
-      
-      if (isDelinquent(debt)) {
-        delinquentCount++;
-      }
     });
+
+    const delinquentCount = debtsSnapshot.docs.filter(doc => {
+      const debtData = doc.data() as Debt;
+      const debtId = doc.id;
+  
+      if (debtData.status === '完済') {
+        return false;
+      }
+
+      const lastPayment = lastPaymentMap.get(debtId);
+  
+      const debtWithLastPayment = {
+        ...debtData,
+        lastPaymentDate: lastPayment ? { toDate: () => lastPayment } : null,
+      } as Debt;
+  
+      return isDelinquent(debtWithLastPayment);
+    }).length;
 
     return { 
       totalLent,
@@ -59,7 +97,7 @@ export default function DashboardPage() {
       delinquentDebtsCount: delinquentCount,
       uniqueBorrowers: borrowerIds.size,
     };
-  }, [debtsSnapshot, borrowersSnapshot, isLoading]);
+  }, [debtsSnapshot, borrowersSnapshot, isLoading, lastPaymentMap]);
 
 
   return (

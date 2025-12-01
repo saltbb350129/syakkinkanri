@@ -27,10 +27,10 @@ import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
 import { collection, collectionGroup } from 'firebase/firestore';
-import type { Borrower, Debt } from '@/lib/types';
+import type { Borrower, Debt, Repayment } from '@/lib/types';
 import { useState, useEffect, useMemo } from 'react';
-import { Query } from 'firebase/firestore';
 import { isDelinquent } from '@/lib/delinquency';
+import { fromUnixTime } from 'date-fns';
 
 const navItems = [
   { href: '/dashboard', icon: LayoutDashboard, label: 'ダッシュボード' },
@@ -48,7 +48,7 @@ export function AppSidebar() {
   const allDebtsQuery = useMemo(() => (db ? collectionGroup(db, 'debts') : null), [db]);
   
   const { data: borrowersSnapshot } = useCollection<Borrower>(borrowersQuery);
-  const { data: allDebtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
+  const { data: allDebtsSnapshot } = useCollection<Debt>(allDebtsQuery);
 
   const borrowers = useMemo(() => {
     if (!borrowersSnapshot) return [];
@@ -58,10 +58,53 @@ export function AppSidebar() {
     }));
   }, [borrowersSnapshot]);
 
+  const lastPaymentMap = useMemo(() => {
+    const map = new Map<string, Date>();
+    if (!allDebtsSnapshot) return map;
+
+    allDebtsSnapshot.docs.forEach(doc => {
+      const debtData = doc.data() as Debt;
+      if (debtData.repayments && Array.isArray(debtData.repayments)) {
+        const paidRepayments = debtData.repayments
+          .filter(r => r.paid && r.date)
+          .map(r => {
+            if (r.date.seconds) { // Firestore Timestamp
+              return fromUnixTime(r.date.seconds);
+            }
+            return new Date(r.date); // Fallback for JS Date string
+          })
+          .sort((a, b) => b.getTime() - a.getTime());
+
+        if (paidRepayments.length > 0) {
+          map.set(doc.id, paidRepayments[0]);
+        }
+      }
+    });
+    return map;
+  }, [allDebtsSnapshot]);
+
   const delinquentCount = useMemo(() => {
     if (!allDebtsSnapshot) return 0;
-    return allDebtsSnapshot.docs.filter(doc => isDelinquent({ id: doc.id, ...doc.data() } as Debt)).length;
-  }, [allDebtsSnapshot]);
+  
+    return allDebtsSnapshot.docs.filter(doc => {
+      const debtData = doc.data() as Debt;
+      const debtId = doc.id;
+  
+      // Do not count completed debts as delinquent
+      if (debtData.status === '完済') {
+        return false;
+      }
+
+      const lastPayment = lastPaymentMap.get(debtId);
+  
+      const debtWithLastPayment = {
+        ...debtData,
+        lastPaymentDate: lastPayment ? { toDate: () => lastPayment } : null,
+      } as Debt;
+  
+      return isDelinquent(debtWithLastPayment);
+    }).length;
+  }, [allDebtsSnapshot, lastPaymentMap]);
 
 
   const handleLogout = async () => {

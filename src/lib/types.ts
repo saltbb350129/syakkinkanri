@@ -30,6 +30,7 @@ export type Debt = {
   repayments: Repayment[]; // Array to track each payment
   createdAt?: any;
   updatedAt?: any;
+  lastPaymentDate?: any; // Optional field for delinquency calculation
 };
 
 export type DelinquencyAlert = {

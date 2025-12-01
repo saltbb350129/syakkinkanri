@@ -3,39 +3,34 @@
 import { Debt } from './types';
 
 /**
- * Checks if a debt is delinquent.
- * A debt is delinquent if any installment is unpaid and its due date was more than 2 months ago.
- * @param debt The debt object to check.
+ * Checks if a debt is delinquent based on the last payment date.
+ * A debt is considered delinquent if the last payment was over 60 days ago.
+ * @param debt The debt object, which must include the lastPaymentDate.
  * @returns True if the debt is delinquent, false otherwise.
  */
 export function isDelinquent(debt: Debt): boolean {
-  // If the debt is fully paid, it's not delinquent.
-  if (debt.status === '完済') {
-    return false;
-  }
-
-  // Find the index of the first unpaid installment.
-  const firstUnpaidIndex = debt.repayments.findIndex(repayment => !repayment.paid);
-
-  // If all installments are paid, it's not delinquent.
-  if (firstUnpaidIndex === -1) {
-    return false;
+  // If there's no last payment date, we cannot determine delinquency.
+  // A debt with no payments might be considered delinquent based on issue date,
+  // but for this logic, we rely on an explicit last payment.
+  // The logic that calls this function is responsible for setting lastPaymentDate,
+  // potentially using the issueDate as a fallback.
+  if (!debt.lastPaymentDate) {
+    
+    const issueDate = new Date(debt.issueDate);
+    const now = new Date();
+    const diff = now.getTime() - issueDate.getTime();
+    const days = diff / (1000 * 60 * 60 * 24);
+    return days >= 60;
   }
   
-  // Calculate the due date for the first unpaid installment.
-  // The first installment (index 0) is due 1 month after the issue date.
-  const issueDate = new Date(debt.issueDate);
-  // We need to add (firstUnpaidIndex + 1) months to the issue date.
-  // new Date() handles month overflow correctly (e.g., month 12 becomes Jan of next year).
-  const dueDate = new Date(issueDate.getFullYear(), issueDate.getMonth() + firstUnpaidIndex + 1, issueDate.getDate());
+  // Firestore Timestamps need to be converted to JS Date objects.
+  const lastPayment = debt.lastPaymentDate.toDate();
+  const now = new Date();
 
-  // Calculate the date that is exactly 2 months after the due date.
-  // This is the date when the debt becomes officially "delinquent" by our definition.
-  const delinquencyThresholdDate = new Date(dueDate.getFullYear(), dueDate.getMonth() + 2, dueDate.getDate());
+  // Calculate the difference in days.
+  const diff = now.getTime() - lastPayment.getTime();
+  const days = diff / (1000 * 60 * 60 * 24);
 
-  const today = new Date();
-  today.setHours(0, 0, 0, 0); // Normalize today's date to the beginning of the day
-
-  // If today's date is on or after the delinquency threshold date, the debt is delinquent.
-  return today >= delinquencyThresholdDate;
+  // Return true if 60 or more days have passed.
+  return days >= 60;
 }
