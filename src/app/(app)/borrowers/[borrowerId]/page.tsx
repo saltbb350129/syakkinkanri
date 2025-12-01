@@ -1,12 +1,12 @@
 'use client';
 
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore } from '@/firebase';
-import { doc, collection, deleteDoc, updateDoc, DocumentData, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, deleteDoc, updateDoc, DocumentData, serverTimestamp, writeBatch } from 'firebase/firestore';
 import type { Borrower, Debt, Repayment } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, CalendarCheck, CalendarIcon } from 'lucide-react';
+import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, CalendarCheck, CalendarIcon, Trash2 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -333,12 +333,14 @@ function RepaymentDialog({
 export default function BorrowerDetailPage() {
   const { borrowerId } = useParams();
   const db = useFirestore();
+  const router = useRouter();
   const isMobile = useIsMobile();
   
 
   // Dialog states
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: (Partial<Debt> & { borrowerId: string }) | null }>({ open: false, debt: null });
-  const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
+  const [deleteDebtDialogState, setDeleteDebtDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
+  const [deleteBorrowerDialogState, setDeleteBorrowerDialogState] = useState(false);
   const [repaymentDialogState, setRepaymentDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
 
   // Memoized Firestore references
@@ -396,15 +398,37 @@ export default function BorrowerDetailPage() {
   }, [debts]);
 
 
-  const handleDelete = useCallback(async (debt?: Debt) => {
+  const handleDeleteDebt = useCallback(async (debt?: Debt) => {
     if (!debt?.id || !borrowerId || !db) return;
     
     const debtDoc = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
     await deleteDoc(debtDoc);
     
-    setDeleteDialogState({ open: false });
+    setDeleteDebtDialogState({ open: false });
   }, [db, borrowerId]);
   
+  const handleDeleteBorrower = useCallback(async () => {
+    if (!borrowerId || !db) return;
+  
+    const batch = writeBatch(db);
+  
+    // 1. Delete all subcollections (debts)
+    if (debtsSnapshot) {
+      debtsSnapshot.docs.forEach((debtDoc) => {
+        batch.delete(debtDoc.ref);
+      });
+    }
+  
+    // 2. Delete the main borrower document
+    if (borrowerDocRef) {
+      batch.delete(borrowerDocRef);
+    }
+  
+    await batch.commit();
+    setDeleteBorrowerDialogState(false);
+    router.push('/debts');
+  }, [db, borrowerId, borrowerDocRef, debtsSnapshot, router]);
+
   const handleSaveRepayments = useCallback(async (debtId: string, repayments: LocalRepayment[]) => {
     if (!db || !borrowerId) return;
 
@@ -417,8 +441,8 @@ export default function BorrowerDetailPage() {
     setDialogState({ open: true, debt: { ...debt, borrowerId: borrowerId as string } });
   }
 
-  const openDeleteDialog = (debt: Debt) => {
-    setDeleteDialogState({ open: true, debt });
+  const openDeleteDebtDialog = (debt: Debt) => {
+    setDeleteDebtDialogState({ open: true, debt });
   }
 
   const openRepaymentsDialog = (debt: Debt) => {
@@ -433,7 +457,8 @@ export default function BorrowerDetailPage() {
         <PageHeader
           title={<Skeleton className="h-9 w-48" />}
           description={<Skeleton className="h-5 w-64 mt-2" />}
-        />
+        >
+        </PageHeader>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
           <StatCard title="総借入額" value={<Skeleton className="h-7 w-32" />} icon={DollarSign} description="この借り手の借入元本総額" />
           <StatCard title="未返済残高" value={<Skeleton className="h-7 w-32" />} icon={Landmark} description="返済が必要な残高の合計" />
@@ -458,7 +483,12 @@ export default function BorrowerDetailPage() {
       <PageHeader
         title={borrower?.name || '借り手が見つかりません'}
         description={`${borrower?.name || 'この借り手'}の借金と返済状況の概要です。`}
-      />
+      >
+        <Button variant="destructive" onClick={() => setDeleteBorrowerDialogState(true)}>
+          <Trash2 className="mr-2 h-4 w-4" />
+          借り手を削除
+        </Button>
+      </PageHeader>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <StatCard
           title="総借入額"
@@ -487,9 +517,9 @@ export default function BorrowerDetailPage() {
       </div>
 
        { isMobile ? (
-            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} onOpenRepayments={openRepaymentsDialog}/>
+            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog}/>
        ) : (
-            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} onOpenRepayments={openRepaymentsDialog} />
+            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} />
        )}
 
       <DebtForm
@@ -499,7 +529,7 @@ export default function BorrowerDetailPage() {
         borrowers={allBorrowers}
       />
 
-       <AlertDialog open={deleteDialogState.open} onOpenChange={(open) => setDeleteDialogState({ ...deleteDialogState, open })}>
+       <AlertDialog open={deleteDebtDialogState.open} onOpenChange={(open) => setDeleteDebtDialogState({ ...deleteDebtDialogState, open })}>
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>本当に削除しますか？</AlertDialogTitle>
@@ -509,7 +539,24 @@ export default function BorrowerDetailPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>キャンセル</AlertDialogCancel>
-            <AlertDialogAction onClick={() => handleDelete(deleteDialogState.debt)} className={buttonVariants({ variant: "destructive" })}>
+            <AlertDialogAction onClick={() => handleDeleteDebt(deleteDebtDialogState.debt)} className={buttonVariants({ variant: "destructive" })}>
+              削除
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={deleteBorrowerDialogState} onOpenChange={setDeleteBorrowerDialogState}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>本当にこの借り手を削除しますか？</AlertDialogTitle>
+            <AlertDialogDescription>
+              この操作は元に戻せません。{borrower?.name}さんに関連する全ての借金データが永久に削除されます。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>キャンセル</AlertDialogCancel>
+            <AlertDialogAction onClick={handleDeleteBorrower} className={buttonVariants({ variant: "destructive" })}>
               削除
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -525,3 +572,5 @@ export default function BorrowerDetailPage() {
     </>
   );
 }
+
+    
