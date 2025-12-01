@@ -32,5 +32,5 @@ export type DelinquencyAlert = {
   loanId: string;
   amountOverdue: number;
   dueDate: string;
-  contactInfo: string;
+  contactInfo: string; // This can be a placeholder for now
 };

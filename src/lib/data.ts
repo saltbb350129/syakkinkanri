@@ -1,5 +1,3 @@
-import type { Borrower, Debt, DelinquencyAlert } from './types';
-
-// This file now contains only mock data for Delinquency Alerts as borrowers and debts are managed in Firestore.
-
-export const delinquencyAlerts: DelinquencyAlert[] = [];
+// This file is no longer used for delinquency alerts as they are now generated dynamically.
+// You can delete this file if it's not used by other parts of the application.
+export {};

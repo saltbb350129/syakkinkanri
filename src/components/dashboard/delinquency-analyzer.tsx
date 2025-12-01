@@ -5,10 +5,15 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { AlertTriangle, Loader, Sparkles } from 'lucide-react';
 import { analyzeDelinquencies } from '@/app/actions/kashikanri';
-import { delinquencyAlerts } from '@/lib/data';
 import { Skeleton } from '@/components/ui/skeleton';
+import type { DelinquencyAlert } from '@/lib/types';
 
-export function DelinquencyAnalyzer() {
+type DelinquencyAnalyzerProps = {
+  alerts: DelinquencyAlert[];
+  isLoading: boolean;
+};
+
+export function DelinquencyAnalyzer({ alerts, isLoading }: DelinquencyAnalyzerProps) {
   const [isPending, startTransition] = useTransition();
   const [summary, setSummary] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -16,7 +21,11 @@ export function DelinquencyAnalyzer() {
   const handleAnalysis = () => {
     startTransition(async () => {
       setError(null);
-      const result = await analyzeDelinquencies({ alerts: delinquencyAlerts });
+      if (alerts.length === 0) {
+        setError('分析対象の延滞アラートがありません。');
+        return;
+      }
+      const result = await analyzeDelinquencies({ alerts });
       if (result.success) {
         setSummary(result.summary);
       } else {
@@ -37,7 +46,9 @@ export function DelinquencyAnalyzer() {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {summary || isPending || error ? (
+        {isLoading ? (
+           <Skeleton className="h-20 w-full" />
+        ) : summary || isPending || error ? (
           <div className="space-y-4">
             {isPending && (
               <div className="space-y-2">
@@ -70,10 +81,16 @@ export function DelinquencyAnalyzer() {
           </div>
         ) : (
           <div className="flex flex-col items-start gap-4">
-            <p className="text-sm text-muted-foreground">
-              {delinquencyAlerts.length}件の現在の延滞アラートを分析してリスクを特定します。
-            </p>
-            <Button onClick={handleAnalysis} disabled={isPending} className="btn-gradient">
+             {alerts.length > 0 ? (
+                 <p className="text-sm text-muted-foreground">
+                    {alerts.length}件の現在の延滞アラートを分析してリスクを特定します。
+                </p>
+             ) : (
+                <p className="text-sm text-muted-foreground">
+                    現在、分析対象の延滞アラートはありません。
+                </p>
+             )}
+            <Button onClick={handleAnalysis} disabled={isPending || alerts.length === 0} className="btn-gradient">
               {isPending ? (
                 <Loader className="mr-2 h-4 w-4 animate-spin" />
               ) : (
