@@ -35,3 +35,8 @@ export type DelinquencyAlert = {
   dueDate: string;
   contactInfo: string; // This can be a placeholder for now
 };
+
+export type Repayment = {
+  paid: boolean;
+  date: any; // Can be a server timestamp
+};
