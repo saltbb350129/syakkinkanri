@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { PlusCircle, MoreHorizontal } from 'lucide-react';
@@ -42,45 +42,44 @@ export default function DebtsPage() {
   const { data: borrowers, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
   const { data: allDebts, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
+  const [aggregatedDebts, setAggregatedDebts] = useState<AggregatedDebt[]>([]);
+
   const isLoading = borrowersLoading || debtsLoading;
 
-  const aggregatedDebts: AggregatedDebt[] = useMemo(() => {
-    // データが完全に読み込まれるまで、またはロード中の場合は処理を開始しない
+  useEffect(() => {
+    // データがロード中の場合や、まだデータがない場合は処理をスキップ
     if (isLoading || !borrowers || !allDebts) {
-        return [];
+      return;
     }
 
-    // 借り手IDと名前のマップを作成し、高速に名前を検索できるようにする
     const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
     
     const debtsWithBorrowerInfo = allDebts.map(debt => {
-        // debtドキュメントの親（borrower）のIDを取得
-        const borrowerId = (debt as any).ref?.parent.parent?.id;
-        return {
-            ...debt,
-            borrowerId: borrowerId,
-            // Mapから借り手の名前を効率的に取得
-            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
-        };
+      const borrowerId = (debt as any).ref?.parent.parent?.id;
+      return {
+        ...debt,
+        borrowerId: borrowerId,
+        borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
+      };
     });
 
     const borrowersWithDebts = new Set(debtsWithBorrowerInfo.map(d => d.borrowerId));
 
-    // 借金がまだない借り手のエントリを作成
     const borrowersWithoutDebts = borrowers
-        .filter(b => !borrowersWithDebts.has(b.id))
-        .map(b => ({
-            id: undefined, // 借金IDはない
-            borrowerId: b.id,
-            borrowerName: b.name,
-            status: undefined,
-            amount: undefined,
-            outstandingBalance: undefined,
-            dueDate: undefined,
-        }));
+      .filter(b => !borrowersWithDebts.has(b.id))
+      .map(b => ({
+        id: undefined,
+        borrowerId: b.id,
+        borrowerName: b.name,
+        status: undefined,
+        amount: undefined,
+        outstandingBalance: undefined,
+        dueDate: undefined,
+      }));
 
-    // 借金があるエントリとないエントリを結合して返す
-    return [...debtsWithBorrowerInfo, ...borrowersWithoutDebts].sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
+    const finalDebts = [...debtsWithBorrowerInfo, ...borrowersWithoutDebts].sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
+
+    setAggregatedDebts(finalDebts);
 
   }, [allDebts, borrowers, isLoading]);
 
