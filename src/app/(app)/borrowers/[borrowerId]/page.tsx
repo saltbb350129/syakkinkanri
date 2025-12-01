@@ -41,7 +41,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
-import { format, fromUnixTime } from 'date-fns';
+import { format, fromUnixTime, isValid } from 'date-fns';
 
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -198,63 +198,77 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments }: { debts:
     </div>
 );
 
-type RepaymentWithDate = Repayment & { tempDate?: Date };
+type LocalRepayment = {
+  paid: boolean;
+  date: Date | null;
+};
 
 function RepaymentDialog({
   isOpen,
   onOpenChange,
   debt,
-  onRepaymentChange,
+  onSave,
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   debt?: Debt;
-  onRepaymentChange: (debt: Debt, index: number, isPaid: boolean, date: Date | null) => void;
+  onSave: (debtId: string, repayments: LocalRepayment[]) => Promise<void>;
 }) {
-  const [localRepayments, setLocalRepayments] = useState<RepaymentWithDate[]>([]);
+  const [localRepayments, setLocalRepayments] = useState<LocalRepayment[]>([]);
+  const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    if (debt) {
+    if (isOpen && debt) {
+      // Initialize local state from debt prop
       const initialRepayments = debt.repayments.map(r => {
-        let date = null;
-        if (r.date?.seconds) {
-            date = fromUnixTime(r.date.seconds);
-        } else if (r.date instanceof Date) {
-            date = r.date;
+        let date: Date | null = null;
+        if (r.date && typeof r.date.seconds === 'number') {
+          // Firestore Timestamp
+          const d = fromUnixTime(r.date.seconds);
+          if (isValid(d)) {
+            date = d;
+          }
+        } else if (r.date instanceof Date && isValid(r.date)) {
+          // JavaScript Date object
+          date = r.date;
         }
-        return { 
-            ...r, 
-            tempDate: date || undefined
-        };
+        return { paid: r.paid, date };
       });
       setLocalRepayments(initialRepayments);
     }
-  }, [debt]);
-
-  const handleDateChange = (index: number, date: Date | undefined) => {
-    const updatedRepayments = [...localRepayments];
-    updatedRepayments[index] = { ...updatedRepayments[index], tempDate: date };
-    setLocalRepayments(updatedRepayments);
-  };
+  }, [debt, isOpen]);
 
   const handlePaidChange = (index: number, isPaid: boolean) => {
     const updatedRepayments = [...localRepayments];
     const currentRepayment = updatedRepayments[index];
-    const dateToSave = isPaid ? (currentRepayment.tempDate || new Date()) : null;
     
-    // Update local state first for immediate UI feedback
-    updatedRepayments[index] = { 
-        ...currentRepayment, 
-        paid: isPaid,
-        tempDate: isPaid ? dateToSave : undefined,
+    updatedRepayments[index] = {
+      ...currentRepayment,
+      paid: isPaid,
+      // If unchecking, clear the date. If checking, set today's date if no date was previously set.
+      date: isPaid ? (currentRepayment.date || new Date()) : null,
     };
     setLocalRepayments(updatedRepayments);
+  };
+  
+  const handleDateChange = (index: number, date: Date | undefined) => {
+    if(!date) return;
+    const updatedRepayments = [...localRepayments];
+    updatedRepayments[index] = { ...updatedRepayments[index], date: date };
+    setLocalRepayments(updatedRepayments);
+  };
 
-    // Then trigger the Firestore update if a valid date is present for a paid item
-    if(isPaid && dateToSave) {
-        onRepaymentChange(debt!, index, isPaid, dateToSave);
-    } else if (!isPaid) {
-        onRepaymentChange(debt!, index, isPaid, null);
+  const handleSave = async () => {
+    if (!debt) return;
+    setIsSaving(true);
+    try {
+      await onSave(debt.id, localRepayments);
+      onOpenChange(false);
+    } catch (error) {
+      console.error("Failed to save repayments:", error);
+      // Optionally, show a toast notification for the error
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -263,7 +277,7 @@ function RepaymentDialog({
       <DialogContent className="max-h-[90vh] flex flex-col">
         <DialogHeader>
           <DialogTitle>返済スケジュール</DialogTitle>
-          <DialogDescription>各回の返済状況と日付を記録してください。変更は自動で保存されます。</DialogDescription>
+          <DialogDescription>各回の返済状況をチェックし、日付を入力してください。</DialogDescription>
         </DialogHeader>
         <div className="flex-grow overflow-y-auto space-y-4 py-4 pr-6">
           {localRepayments.map((repayment, index) => (
@@ -284,18 +298,18 @@ function RepaymentDialog({
                     variant={"outline"}
                     className={cn(
                       "w-[200px] justify-start text-left font-normal",
-                      !repayment.tempDate && "text-muted-foreground"
+                      !repayment.date && "text-muted-foreground"
                     )}
                     disabled={!repayment.paid}
                   >
                     <CalendarIcon className="mr-2 h-4 w-4" />
-                    {repayment.tempDate ? format(repayment.tempDate, "PPP") : <span>日付を選択</span>}
+                    {repayment.date ? format(repayment.date, "PPP") : <span>日付を選択</span>}
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-auto p-0">
                   <Calendar
                     mode="single"
-                    selected={repayment.tempDate}
+                    selected={repayment.date || undefined}
                     onSelect={(date) => handleDateChange(index, date)}
                     initialFocus
                   />
@@ -305,7 +319,10 @@ function RepaymentDialog({
           ))}
         </div>
         <DialogFooter>
-            <Button onClick={() => onOpenChange(false)}>閉じる</Button>
+            <Button variant="ghost" onClick={() => onOpenChange(false)}>キャンセル</Button>
+            <Button onClick={handleSave} disabled={isSaving}>
+              {isSaving ? '保存中...' : '保存して閉じる'}
+            </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -388,21 +405,11 @@ export default function BorrowerDetailPage() {
     setDeleteDialogState({ open: false });
   }, [db, borrowerId]);
   
-  const handleRepaymentChange = useCallback(async (debt: Debt, index: number, isPaid: boolean, date: Date | null) => {
+  const handleSaveRepayments = useCallback(async (debtId: string, repayments: LocalRepayment[]) => {
     if (!db || !borrowerId) return;
 
-    const newRepayments = [...debt.repayments];
-    newRepayments[index] = { paid: isPaid, date: isPaid ? date : null };
-
-    const debtDocRef = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
-    await updateDoc(debtDocRef, { repayments: newRepayments });
-
-    // Optimistically update local state for dialog
-    setRepaymentDialogState(prevState => {
-        if (!prevState.debt) return prevState;
-        const updatedDebt = { ...prevState.debt, repayments: newRepayments };
-        return { ...prevState, debt: updatedDebt };
-    });
+    const debtDocRef = doc(db, 'borrowers', borrowerId as string, 'debts', debtId);
+    await updateDoc(debtDocRef, { repayments });
   }, [db, borrowerId]);
 
 
@@ -513,10 +520,8 @@ export default function BorrowerDetailPage() {
         isOpen={repaymentDialogState.open}
         onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}
         debt={repaymentDialogState.debt}
-        onRepaymentChange={handleRepaymentChange}
+        onSave={handleSaveRepayments}
       />
     </>
   );
 }
-
-    
