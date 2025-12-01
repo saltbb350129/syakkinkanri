@@ -5,7 +5,7 @@ import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
 import { useCollection, useFirestore } from '@/firebase';
-import { collection, collectionGroup, Query } from 'firebase/firestore';
+import { collection, collectionGroup, Query, DocumentData } from 'firebase/firestore';
 import type { Debt } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
 
@@ -14,18 +14,19 @@ export default function DashboardPage() {
   const db = useFirestore();
   
   const debtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
-  const { data: debts } = useCollection<Debt>(debtsQuery);
+  const { data: debtsSnapshot } = useCollection<Debt>(debtsQuery);
   
   const { totalLent, outstandingBalance, activeDebts, delinquentDebts, uniqueBorrowers } = useMemo(() => {
-    if (!debts) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebts: 0, uniqueBorrowers: 0 };
+    if (!debtsSnapshot) return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebts: 0, uniqueBorrowers: 0 };
+    
+    const debtsData = debtsSnapshot.docs.map(doc => ({ id: doc.id, ref: doc.ref, ...doc.data() } as Debt & { id: string, ref: DocumentData }));
     
     const borrowerIds = new Set<string>();
-    const result = debts.reduce((acc, d) => {
+    const result = debtsData.reduce((acc, d) => {
       acc.totalLent += d.amount;
       acc.outstandingBalance += d.outstandingBalance;
       
-      // The parent of a doc in a subcollection has its ID in the path
-      const borrowerId = (d as any).ref?.parent.parent?.id;
+      const borrowerId = d.ref?.parent.parent?.id;
       if (borrowerId) {
         borrowerIds.add(borrowerId);
       }
@@ -35,11 +36,11 @@ export default function DashboardPage() {
 
     return { 
       ...result,
-      activeDebts: debts.filter(d => d.status === 'アクティブ').length,
-      delinquentDebts: debts.filter(d => d.status === '延滞').length,
+      activeDebts: debtsData.filter(d => d.status === 'アクティブ').length,
+      delinquentDebts: debtsData.filter(d => d.status === '延滞').length,
       uniqueBorrowers: borrowerIds.size
     };
-  }, [debts]);
+  }, [debtsSnapshot]);
 
   return (
     <>
