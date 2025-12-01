@@ -723,6 +723,9 @@ export default function BorrowerDetailPage() {
       
       <Dialog open={imageViewerState.open} onOpenChange={(open) => setImageViewerState({ ...imageViewerState, open })}>
         <DialogContent className="max-w-4xl max-h-[90vh]">
+          <DialogHeader>
+            <DialogTitle className="sr-only">借用書 拡大表示</DialogTitle>
+          </DialogHeader>
           {imageViewerState.url && (
             <div className="relative w-full h-[80vh]">
               <Image src={imageViewerState.url} alt="借用書 拡大表示" fill style={{ objectFit: 'contain' }} />
