@@ -12,7 +12,7 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
     }
 
-    // Allow any authenticated user to read their own role document
+    // Allow any authenticated user to read their own role document to determine their role.
     match /roles_admin/{userId} {
       allow get: if request.auth != null;
     }
@@ -21,8 +21,8 @@ service cloud.firestore {
       allow get: if request.auth != null;
     }
     
-    // Allow admins and editors to read/write all other documents
-    match /{path=**}/documents/{document} {
+    // For all other documents, only allow access to admins and editors.
+    match /borrowers/{document=**} {
        allow read, write: if isAdmin() || isEditor();
     }
   }
