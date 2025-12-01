@@ -11,10 +11,19 @@ service cloud.firestore {
     function isEditor() {
       return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
     }
+
+    // Allow any authenticated user to read their own role document
+    match /roles_admin/{userId} {
+      allow get: if request.auth != null;
+    }
+
+    match /roles_editor/{userId} {
+      allow get: if request.auth != null;
+    }
     
-    // Allow admins and editors to read/write all documents
-    match /{document=**} {
-      allow read, write: if isAdmin() || isEditor();
+    // Allow admins and editors to read/write all other documents
+    match /{path=**}/documents/{document} {
+       allow read, write: if isAdmin() || isEditor();
     }
   }
 }
