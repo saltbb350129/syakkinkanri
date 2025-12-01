@@ -55,7 +55,7 @@ export default function DelinquencyAlertsPage() {
     <>
       <PageHeader
         title="延滞アラート"
-        description="支払い遅延または一部支払いのあるローンを監視および管理します。"
+        description="最後の返済から2ヶ月が経過しています"
       />
       <Card>
         <CardContent className="pt-6">
