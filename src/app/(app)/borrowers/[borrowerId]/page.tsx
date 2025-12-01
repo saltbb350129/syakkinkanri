@@ -6,7 +6,7 @@ import { doc, collection, deleteDoc, DocumentData } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, File as FileIcon } from 'lucide-react';
+import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, FileText } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
@@ -60,10 +60,11 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: 
                 <TableCell>{debt.loanReason || '-'}</TableCell>
                 <TableCell>{debt.dueDate}</TableCell>
                 <TableCell>
-                  {debt.loanAgreementUrl ? (
-                    <a href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
-                       <FileIcon className="h-5 w-5" />
-                    </a>
+                  {debt.loanAgreementName ? (
+                    <div className="flex items-center gap-2">
+                        <FileText className="h-4 w-4 text-muted-foreground" />
+                        <span>{debt.loanAgreementName}</span>
+                    </div>
                   ) : (
                     '-'
                   )}
@@ -150,10 +151,8 @@ const MobileDebtCards = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: (
                             </div>
                             <div className="flex justify-between items-center">
                                 <span>借用書:</span>
-                                {debt.loanAgreementUrl ? (
-                                    <a href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline">
-                                    <FileIcon className="h-5 w-5" />
-                                    </a>
+                                {debt.loanAgreementName ? (
+                                    <span className="text-right">{debt.loanAgreementName}</span>
                                 ) : (
                                     <span>-</span>
                                 )}

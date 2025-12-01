@@ -20,7 +20,7 @@ export type Debt = {
   outstandingBalance: number;
   dueDate: string; 
   loanReason?: string;
-  loanAgreementUrl?: string; // 借用書のURL
+  loanAgreementName?: string; // ファイル名を保存するフィールド
   installments: number; // Number of payments
   repayments: { paid: boolean; date?: any }[]; // Array to track each payment
   createdAt?: any;

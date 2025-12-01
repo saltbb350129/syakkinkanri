@@ -30,17 +30,15 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
-import { useFirestore, useStorage } from '@/firebase';
+import { useFirestore } from '@/firebase';
 import type { Borrower, Debt } from '@/lib/types';
 import {
   addDoc,
   collection,
   doc,
   serverTimestamp,
-  setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useToast } from '@/hooks/use-toast';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -55,16 +53,15 @@ import { cn } from '@/lib/utils';
 import { useDropzone } from 'react-dropzone';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 
-
 const formSchema = z.object({
-    borrowerId: z.string().min(1, { message: '借り手を選択または新規作成してください。' }),
-    amount: z.coerce.number().positive({ message: '金額は正の数で入力してください。' }),
-    fee: z.coerce.number().min(0, { message: '手数料は0以上で入力してください。' }),
-    installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。' }),
-    issueDate: z.date({ required_error: '貸付日を入力してください。' }),
-    loanReason: z.string().optional(),
+  borrowerId: z.string().min(1, { message: '借り手を選択または新規作成してください。' }),
+  amount: z.coerce.number().positive({ message: '金額は正の数で入力してください。' }),
+  fee: z.coerce.number().min(0, { message: '手数料は0以上で入力してください。' }),
+  installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。' }),
+  issueDate: z.date({ required_error: '貸付日を入力してください。' }),
+  loanReason: z.string().optional(),
 });
-  
+
 type DebtFormValues = z.infer<typeof formSchema>;
 
 type DebtFormProps = {
@@ -76,19 +73,17 @@ type DebtFormProps = {
 
 export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) {
   const db = useFirestore();
-  const storage = useStorage();
   const { toast } = useToast();
 
   const [newBorrowerName, setNewBorrowerName] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [existingFileUrl, setExistingFileUrl] = useState<string | null>(null);
-  const [fileName, setFileName] = useState<string | null>(null);
+  const [existingFileName, setExistingFileName] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
       const file = acceptedFiles[0];
       setSelectedFile(file);
-      setFileName(file.name);
     }
   }, []);
 
@@ -115,38 +110,37 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
 
   useEffect(() => {
     if (isOpen) {
-        setSelectedFile(null);
-        setFileName(null);
-        setNewBorrowerName('');
-        setExistingFileUrl(null);
+      form.reset();
+      setSelectedFile(null);
+      setNewBorrowerName('');
+      setExistingFileName(null);
 
-        if (debt) {
-            form.reset({
-                borrowerId: debt.borrowerId,
-                amount: debt.amount,
-                fee: debt.fee,
-                installments: debt.installments,
-                issueDate: debt.issueDate ? new Date(debt.issueDate) : new Date(),
-                loanReason: debt.loanReason,
-            });
-            if (debt.loanAgreementUrl) {
-              setExistingFileUrl(debt.loanAgreementUrl);
-              setFileName("アップロード済みのファイル");
-            }
-        } else {
-            form.reset({
-                borrowerId: '',
-                amount: 0,
-                fee: 0,
-                installments: 12,
-                issueDate: new Date(),
-                loanReason: '',
-            });
+      if (debt) {
+        form.reset({
+          borrowerId: debt.borrowerId,
+          amount: debt.amount,
+          fee: debt.fee,
+          installments: debt.installments,
+          issueDate: debt.issueDate ? new Date(debt.issueDate) : new Date(),
+          loanReason: debt.loanReason,
+        });
+        if (debt.loanAgreementName) {
+          setExistingFileName(debt.loanAgreementName);
         }
+      } else {
+        form.reset({
+          borrowerId: '',
+          amount: 0,
+          fee: 0,
+          installments: 12,
+          issueDate: new Date(),
+          loanReason: '',
+        });
+      }
     }
   }, [debt, isOpen, form]);
-  
-   const handleAddNewBorrower = useCallback(async () => {
+
+  const handleAddNewBorrower = useCallback(async () => {
     if (!db || !newBorrowerName.trim()) {
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。' });
       return null;
@@ -164,83 +158,74 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     }
   }, [db, newBorrowerName, form, toast]);
 
-
   async function onSubmit(values: DebtFormValues) {
     if (!db) return;
-    
-    let borrowerId = values.borrowerId;
-
-    if (!borrowerId && newBorrowerName.trim()) {
-      const newId = await handleAddNewBorrower();
-      if (!newId) return; // Stop if borrower creation failed
-      borrowerId = newId;
-    }
-
-    if (!borrowerId) {
-        toast({ variant: 'destructive', title: 'エラー', description: '借り手を選択または新規作成してください。' });
-        return;
-    }
+    setIsSaving(true);
 
     try {
-        const debtData: Omit<Debt, 'id'> = {
-            amount: values.amount,
-            fee: values.fee,
-            installments: values.installments,
-            issueDate: format(values.issueDate, 'yyyy-MM-dd'),
-            dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
-            loanReason: values.loanReason || '',
-            loanAgreementUrl: debt?.loanAgreementUrl || '',
+      let borrowerId = values.borrowerId;
+      if (!borrowerId && newBorrowerName.trim()) {
+        const newId = await handleAddNewBorrower();
+        if (!newId) {
+            setIsSaving(false);
+            return;
+        };
+        borrowerId = newId;
+      }
+      
+      const formValues = form.getValues();
+      if (!formValues.borrowerId) {
+        toast({ variant: 'destructive', title: 'エラー', description: '借り手を選択または新規作成してください。' });
+        setIsSaving(false);
+        return;
+      }
+      
+      borrowerId = formValues.borrowerId;
+
+      const fileName = selectedFile ? selectedFile.name : existingFileName ?? '';
+
+      const debtData = {
+        ...values,
+        loanAgreementName: fileName,
+        issueDate: format(values.issueDate, 'yyyy-MM-dd'),
+        dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
+        updatedAt: serverTimestamp(),
+      };
+
+      if (debt?.id) {
+        const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
+        await updateDoc(debtRef, debtData);
+      } else {
+        const newDebtData = {
+            ...debtData,
             status: 'アクティブ',
             outstandingBalance: values.amount + values.fee,
             repayments: Array(values.installments).fill({ paid: false, date: null }),
             createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-        };
-
-        let debtId = debt?.id;
-        let debtRef;
-
-        if (debtId) {
-            // Update existing debt
-            debtRef = doc(db, 'borrowers', borrowerId, 'debts', debtId);
-            const { createdAt, ...updateData } = debtData;
-            await updateDoc(debtRef, { ...updateData, updatedAt: serverTimestamp() });
-        } else {
-            // Add new debt
-            const debtsRef = collection(db, 'borrowers', borrowerId, 'debts');
-            const newDoc = await addDoc(debtsRef, debtData);
-            debtId = newDoc.id;
-            debtRef = newDoc;
         }
-
-        let fileUrl = existingFileUrl || "";
-        if (selectedFile && debtId) {
-          const fileRef = ref(storage, `loan-agreements/${borrowerId}/${debtId}/${selectedFile.name}`);
-          await uploadBytes(fileRef, selectedFile);
-          fileUrl = await getDownloadURL(fileRef);
-          await updateDoc(debtRef, { loanAgreementUrl: fileUrl });
-        } else if (!selectedFile && !existingFileUrl && debtId) {
-          await updateDoc(debtRef, { loanAgreementUrl: "" });
-        }
-
-        toast({ title: '成功', description: '借金情報が保存されました。' });
-        setIsOpen(false);
-    } catch (error) {
+        await addDoc(collection(db, 'borrowers', borrowerId, 'debts'), newDebtData);
+      }
+      toast({ title: '成功', description: '借金情報が保存されました。' });
+      setIsOpen(false);
+    } catch (error: any) {
       console.error('Error saving debt: ', error);
       toast({
         variant: 'destructive',
-        title: 'エラー',
-        description: '借金の保存中にエラーが発生しました。',
+        title: '保存に失敗しました',
+        description: error.message,
       });
+    } finally {
+      setIsSaving(false);
     }
   }
 
   const removeFile = (e: React.MouseEvent) => {
     e.stopPropagation();
     setSelectedFile(null);
-    setFileName(null);
-    setExistingFileUrl(null);
+    setExistingFileName(null);
   };
+  
+  const displayFileName = selectedFile?.name || existingFileName;
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -402,13 +387,14 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                   )}
                 >
                   <input {...getInputProps()} />
-                  {fileName ? (
+                  {displayFileName ? (
                     <div className="flex items-center gap-2 text-green-600">
                       <FileIcon className="h-8 w-8" />
                       <span className="font-medium">
-                        {fileName}
+                        {displayFileName}
                       </span>
                       <Button
+                        type="button"
                         variant="ghost"
                         size="icon"
                         className="text-muted-foreground hover:text-destructive"
@@ -438,11 +424,11 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             type="submit"
             form="debt-form"
             className="btn-gradient"
-            disabled={form.formState.isSubmitting}
+            disabled={isSaving}
           >
-            {form.formState.isSubmitting && (
+            {isSaving ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            )}
+            ) : null}
             保存
           </Button>
         </DialogFooter>
