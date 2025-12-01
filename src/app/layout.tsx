@@ -1,12 +1,8 @@
-import type {Metadata} from 'next';
+'use client';
+
 import './globals.css';
 import { Toaster } from "@/components/ui/toaster"
 import { FirebaseClientProvider } from '@/firebase/client-provider';
-
-export const metadata: Metadata = {
-  title: '借金管理',
-  description: '個人の借金管理アプリケーションです。',
-};
 
 export default function RootLayout({
   children,
@@ -16,6 +12,8 @@ export default function RootLayout({
   return (
     <html lang="ja" className="dark">
       <head>
+        <title>借金管理</title>
+        <meta name="description" content="個人の借金管理アプリケーションです。" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />

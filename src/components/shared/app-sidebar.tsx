@@ -43,7 +43,16 @@ export function AppSidebar() {
   const router = useRouter();
 
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
-  const { data: borrowers } = useCollection<Borrower>(borrowersQuery);
+  const { data: borrowersSnapshot } = useCollection<Borrower>(borrowersQuery);
+
+  const borrowers = useMemo(() => {
+    if (!borrowersSnapshot) return [];
+    return borrowersSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data(),
+    }));
+  }, [borrowersSnapshot]);
+
 
   const handleLogout = async () => {
     await signOut(auth);
