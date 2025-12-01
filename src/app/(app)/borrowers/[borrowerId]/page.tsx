@@ -47,7 +47,7 @@ import { useAuthRole } from '@/hooks/use-auth-role';
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
-const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void, canEdit: boolean }) => (
+const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, onImageClick, canEdit }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void, onImageClick: (url: string) => void, canEdit: boolean }) => (
     <Card className="mt-8">
     <CardContent className="pt-6">
       <Table>
@@ -80,9 +80,9 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }
                 <TableCell>{debt.dueDate}</TableCell>
                 <TableCell>
                   {debt.loanAgreementUrl ? (
-                    <Link href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer">
+                    <button onClick={() => onImageClick(debt.loanAgreementUrl!)} className="cursor-pointer">
                       <Image src={debt.loanAgreementUrl} alt="借用書" width={64} height={64} className="rounded-md object-cover" />
-                    </Link>
+                    </button>
                   ) : (
                     '-'
                   )}
@@ -129,7 +129,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }
   </Card>
 );
 
-const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void, canEdit: boolean }) => (
+const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, onImageClick, canEdit }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void, onImageClick: (url: string) => void, canEdit: boolean }) => (
     <div className="mt-6 space-y-4">
         {debts && debts.length > 0 ? (
             debts.map(debt => (
@@ -185,9 +185,9 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, canEdit }:
                          {debt.loanAgreementUrl && (
                             <div className="mt-4">
                                 <span className="text-sm text-muted-foreground">借用書:</span>
-                                <Link href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="block mt-1">
+                                <button onClick={() => onImageClick(debt.loanAgreementUrl!)} className="block mt-1 cursor-pointer">
                                     <Image src={debt.loanAgreementUrl} alt="借用書" width={80} height={80} className="rounded-md object-cover" />
-                                </Link>
+                                </button>
                             </div>
                          )}
                     </CardContent>
@@ -432,6 +432,8 @@ export default function BorrowerDetailPage() {
   const [deleteDebtDialogState, setDeleteDebtDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
   const [deleteBorrowerDialogState, setDeleteBorrowerDialogState] = useState(false);
   const [repaymentDialogState, setRepaymentDialogState] = useState<{ open: boolean; debt?: Debt }>({ open: false });
+  const [imageViewerState, setImageViewerState] = useState<{ open: boolean; url?: string }>({ open: false });
+
 
   // Memoized Firestore references
   const borrowerDocRef = useMemo(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
@@ -542,6 +544,10 @@ export default function BorrowerDetailPage() {
     // Increment version to trigger refetch in useCollection
     setRecordsVersion(v => v + 1);
   };
+  
+  const handleImageClick = (url: string) => {
+    setImageViewerState({ open: true, url });
+  };
 
 
   const isLoading = borrowerLoading || debtsLoading || allBorrowersLoading;
@@ -620,9 +626,9 @@ export default function BorrowerDetailPage() {
       </div>
 
        { isMobile ? (
-            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} canEdit={canEdit} />
+            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} onImageClick={handleImageClick} canEdit={canEdit} />
        ) : (
-            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} canEdit={canEdit} />
+            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDebtDialog} onOpenRepayments={openRepaymentsDialog} onImageClick={handleImageClick} canEdit={canEdit} />
        )}
 
       <DebtForm
@@ -679,8 +685,16 @@ export default function BorrowerDetailPage() {
         borrowerId={borrowerId as string}
         onSuccessfulSave={handleRepaymentsSave}
       />
+      
+      <Dialog open={imageViewerState.open} onOpenChange={(open) => setImageViewerState({ ...imageViewerState, open })}>
+        <DialogContent className="max-w-4xl max-h-[90vh]">
+          {imageViewerState.url && (
+            <div className="relative w-full h-[80vh]">
+              <Image src={imageViewerState.url} alt="借用書 拡大表示" fill style={{ objectFit: 'contain' }} />
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
-
-    
