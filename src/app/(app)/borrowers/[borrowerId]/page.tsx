@@ -190,16 +190,34 @@ export default function BorrowerDetailPage() {
 
   // Firestore data hooks
   const { data: borrower, isLoading: borrowerLoading } = useDoc<Borrower>(borrowerDocRef);
-  const { data: debts, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
-  const { data: allBorrowers, isLoading: allBorrowersLoading } = useCollection<Borrower>(allBorrowersQuery);
+  const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
+  const { data: allBorrowersSnapshot, isLoading: allBorrowersLoading } = useCollection<Borrower>(allBorrowersQuery);
+
+  const debts = useMemo(() => {
+    if (!debtsSnapshot) return [];
+    return debtsSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data(),
+    })) as Debt[];
+  }, [debtsSnapshot]);
+
+  const allBorrowers = useMemo(() => {
+    if (!allBorrowersSnapshot) return [];
+    return allBorrowersSnapshot.docs.map(doc => ({
+      id: doc.id,
+      ...doc.data(),
+    })) as (Borrower & { id: string })[];
+  }, [allBorrowersSnapshot]);
+
 
   const stats = useMemo(() => {
-    if (!debts) return { totalLoan: 0, outstandingBalance: 0, totalRepaid: 0, activeDebts: 0 };
+    const list = Array.isArray(debts) ? debts : [];
+    if (!list) return { totalLoan: 0, outstandingBalance: 0, totalRepaid: 0, activeDebts: 0 };
     
-    const totalLoan = debts.reduce((sum, d) => sum + d.amount, 0);
-    const outstandingBalance = debts.reduce((sum, d) => sum + d.outstandingBalance, 0);
+    const totalLoan = list.reduce((sum, d) => sum + d.amount, 0);
+    const outstandingBalance = list.reduce((sum, d) => sum + d.outstandingBalance, 0);
     const totalRepaid = totalLoan - outstandingBalance;
-    const activeDebts = debts.filter(d => d.status === 'アクティブ' || d.status === '延滞').length;
+    const activeDebts = list.filter(d => d.status === 'アクティブ' || d.status === '延滞').length;
 
     return { totalLoan, outstandingBalance, totalRepaid, activeDebts };
   }, [debts]);
@@ -283,9 +301,9 @@ export default function BorrowerDetailPage() {
       </div>
 
        { isMobile ? (
-            <MobileDebtCards debts={debts || []} onEdit={openEditDialog} onDelete={openDeleteDialog} />
+            <MobileDebtCards debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} />
        ) : (
-            <DesktopDebtTable debts={debts || []} onEdit={openEditDialog} onDelete={openDeleteDialog} />
+            <DesktopDebtTable debts={debts} onEdit={openEditDialog} onDelete={openDeleteDialog} />
        )}
 
       <DebtForm
