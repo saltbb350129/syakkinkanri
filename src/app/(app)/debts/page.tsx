@@ -46,7 +46,9 @@ export default function DebtsPage() {
 
   const aggregatedDebts: AggregatedDebt[] = useMemo(() => {
     // データが完全に読み込まれるまで、またはロード中の場合は処理を開始しない
-    if (isLoading || !borrowers || !allDebts) return [];
+    if (isLoading || !borrowers || !allDebts) {
+        return [];
+    }
 
     // 借り手IDと名前のマップを作成し、高速に名前を検索できるようにする
     const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
