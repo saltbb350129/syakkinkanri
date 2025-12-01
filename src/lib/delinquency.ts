@@ -1,9 +1,9 @@
 import { Debt } from './types';
-import { parseISO, differenceInMonths, fromUnixTime, addMonths } from 'date-fns';
+import { parseISO, addMonths } from 'date-fns';
 
 /**
  * Checks if a debt is delinquent.
- * A debt is delinquent if any installment is unpaid for 2 or more months after its due date.
+ * A debt is delinquent if any installment is unpaid and its due date was more than 2 months ago.
  * @param debt The debt object to check.
  * @returns True if the debt is delinquent, false otherwise.
  */
@@ -16,23 +16,21 @@ export function isDelinquent(debt: Debt): boolean {
   const issueDate = parseISO(debt.issueDate);
   const today = new Date();
 
-  // Find the first unpaid installment that is overdue by 2 months
-  const isOverdue = debt.repayments.some((repayment, index) => {
-    // If it's already paid, it can't be delinquent.
-    if (repayment.paid) {
-      return false;
-    }
-    
-    // Calculate the due date for this specific installment.
-    // The first payment is due 1 month after the issue date.
-    const installmentDueDate = addMonths(issueDate, index + 1);
+  // Find the first unpaid installment index.
+  const firstUnpaidIndex = debt.repayments.findIndex(repayment => !repayment.paid);
 
-    // Check if 2 or more months have passed since the installment's due date.
-    const monthsPastDue = differenceInMonths(today, installmentDueDate);
-    
-    // If the installment is unpaid and it's been 2 or more months past its due date, it's delinquent.
-    return monthsPastDue >= 2;
-  });
+  // If all repayments are paid, it's not delinquent.
+  if (firstUnpaidIndex === -1) {
+    return false;
+  }
 
-  return isOverdue;
+  // Calculate the due date for the first unpaid installment.
+  // The first installment (index 0) is due 1 month after the issue date.
+  const firstUnpaidDueDate = addMonths(issueDate, firstUnpaidIndex + 1);
+
+  // Calculate the date that is exactly 2 months after the due date.
+  const delinquencyThresholdDate = addMonths(firstUnpaidDueDate, 2);
+
+  // If today's date is on or after the delinquency threshold date, the debt is delinquent.
+  return today >= delinquencyThresholdDate;
 }
