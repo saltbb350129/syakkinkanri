@@ -35,11 +35,9 @@ export default function AppLayout({
       <SidebarRail />
       <SidebarInset>
         <header className="sticky top-0 z-10 flex h-14 items-center gap-4 border-b bg-background px-4 sm:static sm:h-auto sm:border-0 sm:bg-transparent sm:px-6 md:hidden">
-          <SidebarTrigger asChild>
-            <button>
-              <PanelLeft />
-              <span className="sr-only">Toggle Menu</span>
-            </button>
+          <SidebarTrigger>
+            <PanelLeft />
+            <span className="sr-only">Toggle Menu</span>
           </SidebarTrigger>
         </header>
         <div className="min-h-screen p-4 sm:p-6 lg:p-8">
