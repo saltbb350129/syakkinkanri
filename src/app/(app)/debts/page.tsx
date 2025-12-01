@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useCallback, useMemo, useEffect } from 'react';
@@ -39,32 +40,40 @@ export default function DebtsPage() {
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
   const allDebtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
   
-  const { data: borrowers, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
-  const { data: allDebts, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
+  const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
+  const { data: allDebtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
   const [aggregatedDebts, setAggregatedDebts] = useState<AggregatedDebt[]>([]);
+  const [borrowers, setBorrowers] = useState<(Borrower & { id: string; })[]>([]);
 
   const isLoading = borrowersLoading || debtsLoading;
 
   useEffect(() => {
-    if (isLoading || !borrowers || !allDebts) {
+    if (isLoading || !borrowersSnapshot || !allDebtsSnapshot) {
       return;
     }
-
-    const borrowerMap = new Map(borrowers.map(b => [b.id, b.name]));
     
-    const debtsWithBorrowerInfo = allDebts.map(debt => {
-      const borrowerId = (debt as any).ref?.parent.parent?.id;
-      return {
-        ...debt,
-        borrowerId: borrowerId,
-        borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
-      };
+    const borrowersData = borrowersSnapshot.docs.map(docSnap => ({
+        id: docSnap.id,
+        ...docSnap.data(),
+    }));
+    setBorrowers(borrowersData);
+
+    const borrowerMap = new Map(borrowersData.map(b => [b.id, b.name]));
+
+    const debtsWithBorrowerInfo = allDebtsSnapshot.docs.map(docSnap => {
+        const borrowerId = docSnap.ref.parent.parent!.id;
+        return {
+            ...docSnap.data(),
+            id: docSnap.id,
+            borrowerId: borrowerId,
+            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
+        };
     });
 
     const borrowersWithDebts = new Set(debtsWithBorrowerInfo.map(d => d.borrowerId));
 
-    const borrowersWithoutDebts = borrowers
+    const borrowersWithoutDebts = borrowersData
       .filter(b => !borrowersWithDebts.has(b.id))
       .map(b => ({
         id: undefined,
@@ -80,7 +89,7 @@ export default function DebtsPage() {
 
     setAggregatedDebts(finalDebts);
 
-  }, [allDebts, borrowers, isLoading]);
+  }, [allDebtsSnapshot, borrowersSnapshot, isLoading]);
 
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
