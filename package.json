@@ -10,7 +10,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "deploy:syakkin": "firebase apphosting:backends:deploy w-yachin-kanban-b --project w-yachin-kanban"
+    "deploy:syakkin": "firebase apphosting:backends:deploy --project w-yachin-kanban"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.20.0",
