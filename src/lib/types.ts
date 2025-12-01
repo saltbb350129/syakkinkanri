@@ -1,19 +1,9 @@
 
 
-export type Payment = {
-  amount: number;
-  done: boolean;
-};
-
 export type Borrower = {
   id: string; // id is now mandatory
   name: string;
   createdAt?: any;
-};
-
-export type Repayment = {
-  paid: boolean;
-  date: any; // Can be a server timestamp or a Date object
 };
 
 export type Debt = {
@@ -27,11 +17,16 @@ export type Debt = {
   loanReason?: string;
   loanAgreementUrl?: string; // Will store the Data URL of the image
   installments: number; // Number of payments
-  repayments: Repayment[]; // Array to track each payment
   createdAt?: any;
   updatedAt?: any;
   lastPaymentDate?: any; // Optional field for delinquency calculation
 };
+
+export type PaymentRecord = {
+    id: string;
+    installmentNumber: number;
+    paymentDate: any; // Firestore Timestamp
+}
 
 export type DelinquencyAlert = {
   borrowerName: string;

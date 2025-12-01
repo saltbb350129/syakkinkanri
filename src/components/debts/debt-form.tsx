@@ -53,7 +53,7 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useDropzone } from 'react-dropzone';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { useUserRole } from '@/hooks/use-user-role';
+import { useAuthRole } from '@/hooks/use-auth-role';
 
 const formSchema = z.object({
   borrowerId: z.string().min(1, { message: '借り手を選択または新規作成してください。' }),
@@ -85,7 +85,7 @@ const toDataURL = (file: File): Promise<string> =>
 export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) {
   const db = useFirestore();
   const { toast } = useToast();
-  const { role } = useUserRole();
+  const { role } = useAuthRole();
   const isAdmin = role === 'admin';
 
   const [newBorrowerName, setNewBorrowerName] = useState('');

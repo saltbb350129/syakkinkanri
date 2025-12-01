@@ -3,27 +3,18 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions to check user roles
+    // ======== Role determination functions ========
     function isAdmin() {
-      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+      return request.auth != null && request.auth.token.email == "admin@example.com";
     }
 
     function isEditor() {
-      return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
+      return request.auth != null && request.auth.token.email == "editor@example.com";
     }
 
-    // Allow any authenticated user to read their own role document to determine their role.
-    match /roles_admin/{userId} {
-      allow get: if request.auth != null;
-    }
-
-    match /roles_editor/{userId} {
-      allow get: if request.auth != null;
-    }
-    
-    // For all other documents, only allow access to admins and editors.
-    match /borrowers/{document=**} {
-       allow read, write: if isAdmin() || isEditor();
+    // Default rule for all collections: Allow read/write for admin and editor roles
+    match /{path=**}/{document} {
+      allow read, write: if isAdmin() || isEditor();
     }
   }
 }
@@ -32,12 +23,12 @@ service firebase.storage {
   match /b/{bucket}/o {
     
     function isAdmin() {
-      // request.auth is available in storage rules
-      return exists(/databases/(default)/documents/roles_admin/$(request.auth.uid));
+      // request.auth is available in storage rules, check email from token
+      return request.auth != null && request.auth.token.email == "admin@example.com";
     }
 
     function isEditor() {
-      return exists(/databases/(default)/documents/roles_editor/$(request.auth.uid));
+      return request.auth != null && request.auth.token.email == "editor@example.com";
     }
 
     match /{allPaths=**} {

@@ -1,11 +1,11 @@
 'use client';
 import React, { useRef, useState, useEffect } from 'react';
-import { useUserRole } from '@/hooks/use-user-role'; // Import the hook
+import { useAuthRole } from '@/hooks/use-auth-role'; // Import the hook
 
 export default function Logo() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [iconUrl, setIconUrl] = useState<string | null>(null);
-  const { role } = useUserRole(); // Get the user's role
+  const { role } = useAuthRole(); // Get the user's role
   const isAdmin = role === 'admin';
 
   // ページ読み込み時に localStorage から復元

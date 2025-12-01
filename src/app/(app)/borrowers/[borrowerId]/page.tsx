@@ -42,7 +42,7 @@ import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { format, fromUnixTime, isValid, addMonths } from 'date-fns';
-import { useUserRole } from '@/hooks/use-user-role';
+import { useAuthRole } from '@/hooks/use-auth-role';
 
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -225,7 +225,7 @@ function RepaymentDialog({
   const [localRecords, setLocalRecords] = useState<LocalPaymentRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const { role } = useUserRole();
+  const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
 
   const generateInstallmentDates = (issueDateStr: string, installments: number): Date[] => {
@@ -282,7 +282,7 @@ function RepaymentDialog({
   const handleDateChange = (index: number, date: Date | undefined) => {
     if(!date || !canEdit) return;
     const updatedRecords = [...localRecords];
-    updatedRecords[index] = { ...updatedRecords[index], date: date };
+    updatedRecords[index] = { ...updatedRecords[index], paymentDate: date };
     setLocalRecords(updatedRecords);
   };
 
@@ -390,7 +390,7 @@ export default function BorrowerDetailPage() {
   const db = useFirestore();
   const router = useRouter();
   const isMobile = useIsMobile();
-  const { role } = useUserRole();
+  const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   
 
