@@ -65,20 +65,22 @@ export function DelinquencyAnalyzer({ alerts, isLoading }: DelinquencyAnalyzerPr
               </div>
             )}
             {summary && (
-              <blockquote className="border-l-2 border-primary pl-4 italic text-muted-foreground">
-                {summary}
-              </blockquote>
+              <>
+                <blockquote className="border-l-2 border-primary pl-4 italic text-muted-foreground">
+                  {summary}
+                </blockquote>
+                 <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                        setSummary(null);
+                        setError(null);
+                    }}
+                    >
+                    やり直す
+                </Button>
+              </>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setSummary(null);
-                setError(null);
-              }}
-            >
-              やり直す
-            </Button>
           </div>
         ) : (
           <div className="flex flex-col items-start gap-4">
