@@ -2,7 +2,7 @@
 
 import { useMemo } from 'react';
 import { useCollection, useFirestore } from '@/firebase';
-import { collection, collectionGroup, DocumentData } from 'firebase/firestore';
+import { collection, collectionGroup } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
 import { fromUnixTime } from 'date-fns';
@@ -31,14 +31,15 @@ export default function DelinquencyAlertsPage() {
 
     allDebtsSnapshot.docs.forEach(doc => {
       const debtData = doc.data() as Debt;
-      if (debtData.repayments && Array.isArray(debtData.repayments)) {
+       if (debtData.repayments && Array.isArray(debtData.repayments)) {
         const paidRepayments = debtData.repayments
           .filter(r => r.paid && r.date)
           .map(r => {
-            if (r.date.seconds) { // Firestore Timestamp
+            // Handle both Firestore Timestamp and JS Date string
+            if (r.date && typeof r.date.seconds === 'number') {
               return fromUnixTime(r.date.seconds);
             }
-            return new Date(r.date); // Fallback for JS Date string
+            return new Date(r.date);
           })
           .sort((a, b) => b.getTime() - a.getTime());
 
@@ -63,7 +64,6 @@ export default function DelinquencyAlertsPage() {
         const borrowerId = doc.ref.parent.parent!.id;
         const borrowerName = borrowerMap.get(borrowerId) || '不明な借り手';
         
-        // Do not count completed debts as delinquent
         if (debtData.status === '完済') {
           return null;
         }
@@ -81,7 +81,7 @@ export default function DelinquencyAlertsPage() {
             borrowerName: borrowerName,
             amountOverdue: debtData.outstandingBalance,
             dueDate: debtData.dueDate,
-            contactInfo: borrowerId, // Using borrowerId to link to the page
+            contactInfo: borrowerId, 
           };
         }
         return null;
@@ -93,7 +93,7 @@ export default function DelinquencyAlertsPage() {
     <>
       <PageHeader
         title="延滞アラート"
-        description="最後の返済から2ヶ月が経過しています"
+        description="最終返済日から2ヶ月以上が経過した借金の一覧です。"
       />
       <Card>
         <CardContent className="pt-6">
@@ -102,7 +102,7 @@ export default function DelinquencyAlertsPage() {
               <TableRow>
                 <TableHead>借り手</TableHead>
                 <TableHead>延滞額</TableHead>
-                <TableHead>期日</TableHead>
+                <TableHead>最終期日</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

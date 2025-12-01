@@ -3,34 +3,32 @@
 import { Debt } from './types';
 
 /**
- * Checks if a debt is delinquent based on the last payment date.
- * A debt is considered delinquent if the last payment was over 60 days ago.
+ * Checks if a debt is delinquent based on the last payment date or issue date.
+ * A debt is considered delinquent if the last payment (or issue date if no payments) was over 2 months ago.
  * @param debt The debt object, which must include the lastPaymentDate.
  * @returns True if the debt is delinquent, false otherwise.
  */
 export function isDelinquent(debt: Debt): boolean {
-  // If there's no last payment date, we cannot determine delinquency.
-  // A debt with no payments might be considered delinquent based on issue date,
-  // but for this logic, we rely on an explicit last payment.
-  // The logic that calls this function is responsible for setting lastPaymentDate,
-  // potentially using the issueDate as a fallback.
-  if (!debt.lastPaymentDate) {
-    
-    const issueDate = new Date(debt.issueDate);
-    const now = new Date();
-    const diff = now.getTime() - issueDate.getTime();
-    const days = diff / (1000 * 60 * 60 * 24);
-    return days >= 60;
+  const now = new Date();
+  
+  // Determine the reference date: last payment date or issue date.
+  let referenceDate: Date | null = null;
+
+  if (debt.lastPaymentDate) {
+    // Firestore Timestamps need to be converted to JS Date objects.
+    referenceDate = debt.lastPaymentDate.toDate ? debt.lastPaymentDate.toDate() : new Date(debt.lastPaymentDate);
+  } else {
+    // If no payments have been made, use the issue date.
+    referenceDate = new Date(debt.issueDate);
+  }
+
+  if (!referenceDate) {
+    return false;
   }
   
-  // Firestore Timestamps need to be converted to JS Date objects.
-  const lastPayment = debt.lastPaymentDate.toDate();
-  const now = new Date();
+  // Calculate the difference in months.
+  const diffMonths = (now.getFullYear() - referenceDate.getFullYear()) * 12 + (now.getMonth() - referenceDate.getMonth());
 
-  // Calculate the difference in days.
-  const diff = now.getTime() - lastPayment.getTime();
-  const days = diff / (1000 * 60 * 60 * 24);
-
-  // Return true if 60 or more days have passed.
-  return days >= 60;
+  // Return true if 2 or more months have passed.
+  return diffMonths >= 2;
 }

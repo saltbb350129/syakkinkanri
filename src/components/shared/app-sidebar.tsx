@@ -27,8 +27,8 @@ import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
 import { collection, collectionGroup } from 'firebase/firestore';
-import type { Borrower, Debt, Repayment } from '@/lib/types';
-import { useState, useEffect, useMemo } from 'react';
+import type { Borrower, Debt } from '@/lib/types';
+import { useMemo } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 import { fromUnixTime } from 'date-fns';
 
@@ -38,17 +38,29 @@ const navItems = [
   { href: '/delinquency-alerts', icon: AlertTriangle, label: '延滞アラート' },
 ];
 
+const NeonBadge = ({ count }: { count: number }) => (
+  <div
+    className="absolute right-1 top-1.5 flex h-5 min-w-5 items-center justify-center rounded-md px-1 text-xs font-bold text-white group-data-[collapsible=icon]:hidden"
+    style={{
+      backgroundColor: '#FF1493',
+      boxShadow: '0 0 8px #FF1493, 0 0 12px #FF1493',
+    }}
+  >
+    {count}
+  </div>
+);
+
 export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
 
-  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
   const allDebtsQuery = useMemo(() => (db ? collectionGroup(db, 'debts') : null), [db]);
+  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
   
-  const { data: borrowersSnapshot } = useCollection<Borrower>(borrowersQuery);
   const { data: allDebtsSnapshot } = useCollection<Debt>(allDebtsQuery);
+  const { data: borrowersSnapshot } = useCollection<Borrower>(borrowersQuery);
 
   const borrowers = useMemo(() => {
     if (!borrowersSnapshot) return [];
@@ -64,14 +76,14 @@ export function AppSidebar() {
 
     allDebtsSnapshot.docs.forEach(doc => {
       const debtData = doc.data() as Debt;
-      if (debtData.repayments && Array.isArray(debtData.repayments)) {
+       if (debtData.repayments && Array.isArray(debtData.repayments)) {
         const paidRepayments = debtData.repayments
           .filter(r => r.paid && r.date)
           .map(r => {
-            if (r.date.seconds) { // Firestore Timestamp
+             if (r.date && typeof r.date.seconds === 'number') {
               return fromUnixTime(r.date.seconds);
             }
-            return new Date(r.date); // Fallback for JS Date string
+            return new Date(r.date);
           })
           .sort((a, b) => b.getTime() - a.getTime());
 
@@ -90,7 +102,6 @@ export function AppSidebar() {
       const debtData = doc.data() as Debt;
       const debtId = doc.id;
   
-      // Do not count completed debts as delinquent
       if (debtData.status === '完済') {
         return false;
       }
@@ -133,7 +144,7 @@ export function AppSidebar() {
                   </Link>
                 </SidebarMenuButton>
                  {item.href === '/delinquency-alerts' && delinquentCount > 0 && (
-                  <SidebarMenuBadge>{delinquentCount}</SidebarMenuBadge>
+                  <NeonBadge count={delinquentCount} />
                 )}
             </SidebarMenuItem>
           ))}
