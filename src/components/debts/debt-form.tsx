@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
-import { useFirestore } from '@/firebase';
+import { useFirestore, useStorage } from '@/firebase';
 import type { Borrower, Debt } from '@/lib/types';
 import {
   addDoc,
@@ -40,6 +40,7 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
+import { ref, uploadBytes, getDownloadURL } from "firebase/storage";
 import { useToast } from '@/hooks/use-toast';
 import { useCallback, useEffect, useState } from 'react';
 import {
@@ -75,27 +76,21 @@ type DebtFormProps = {
 
 export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) {
   const db = useFirestore();
+  const storage = useStorage();
   const { toast } = useToast();
 
   const [newBorrowerName, setNewBorrowerName] = useState('');
-  const [agreementDataUrl, setAgreementDataUrl] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [existingFileUrl, setExistingFileUrl] = useState<string | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
       const file = acceptedFiles[0];
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const dataUrl = reader.result as string;
-        setAgreementDataUrl(dataUrl);
-        setFileName(file.name);
-        if (debt?.id) {
-          localStorage.setItem(`loan-agreement-${debt.id}`, JSON.stringify({ name: file.name, url: dataUrl }));
-        }
-      };
-      reader.readAsDataURL(file);
+      setSelectedFile(file);
+      setFileName(file.name);
     }
-  }, [debt?.id]);
+  }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
@@ -120,9 +115,10 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
 
   useEffect(() => {
     if (isOpen) {
-        setAgreementDataUrl(null);
+        setSelectedFile(null);
         setFileName(null);
         setNewBorrowerName('');
+        setExistingFileUrl(null);
 
         if (debt) {
             form.reset({
@@ -133,14 +129,8 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                 issueDate: debt.issueDate ? new Date(debt.issueDate) : new Date(),
                 loanReason: debt.loanReason,
             });
-            // Try to load from localStorage first
-            const savedAgreement = debt.id ? localStorage.getItem(`loan-agreement-${debt.id}`) : null;
-            if (savedAgreement) {
-              const { name, url } = JSON.parse(savedAgreement);
-              setFileName(name);
-              setAgreementDataUrl(url);
-            } else if (debt.loanAgreementUrl) {
-              setAgreementDataUrl(debt.loanAgreementUrl);
+            if (debt.loanAgreementUrl) {
+              setExistingFileUrl(debt.loanAgreementUrl);
               setFileName("アップロード済みのファイル");
             }
         } else {
@@ -156,12 +146,11 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     }
   }, [debt, isOpen, form]);
   
-  const handleAddNewBorrower = useCallback(async () => {
+   const handleAddNewBorrower = useCallback(async () => {
     if (!db || !newBorrowerName.trim()) {
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。' });
       return null;
     }
-
     try {
       const newBorrowerRef = await addDoc(collection(db, 'borrowers'), { name: newBorrowerName.trim(), createdAt: serverTimestamp() });
       toast({ title: '成功', description: `「${newBorrowerName}」さんを新しい借り手として追加しました。` });
@@ -178,15 +167,12 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
 
   async function onSubmit(values: DebtFormValues) {
     if (!db) return;
-
+    
     let borrowerId = values.borrowerId;
 
     if (!borrowerId && newBorrowerName.trim()) {
       const newId = await handleAddNewBorrower();
-      if (!newId) {
-        toast({ variant: 'destructive', title: 'エラー', description: '借り手の作成に失敗したため、保存できませんでした。' });
-        return;
-      }
+      if (!newId) return; // Stop if borrower creation failed
       borrowerId = newId;
     }
 
@@ -196,38 +182,48 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     }
 
     try {
-        const debtData = {
+        const debtData: Omit<Debt, 'id'> = {
             amount: values.amount,
             fee: values.fee,
             installments: values.installments,
             issueDate: format(values.issueDate, 'yyyy-MM-dd'),
             dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
-            loanReason: values.loanReason,
-            loanAgreementUrl: agreementDataUrl || '',
-            status: 'アクティブ' as const,
+            loanReason: values.loanReason || '',
+            loanAgreementUrl: debt?.loanAgreementUrl || '',
+            status: 'アクティブ',
             outstandingBalance: values.amount + values.fee,
             repayments: Array(values.installments).fill({ paid: false, date: null }),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
         };
 
-        if (debt?.id) {
-            const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
+        let debtId = debt?.id;
+        let debtRef;
+
+        if (debtId) {
+            // Update existing debt
+            debtRef = doc(db, 'borrowers', borrowerId, 'debts', debtId);
             const { createdAt, ...updateData } = debtData;
             await updateDoc(debtRef, { ...updateData, updatedAt: serverTimestamp() });
-            toast({ title: '成功', description: '借金情報が更新されました。' });
-             if (agreementDataUrl) {
-                localStorage.removeItem(`loan-agreement-${debt.id}`);
-            }
         } else {
+            // Add new debt
             const debtsRef = collection(db, 'borrowers', borrowerId, 'debts');
-            const newDebt = await addDoc(debtsRef, debtData);
-            toast({ title: '成功', description: '新しい借金が追加されました。' });
-            if (agreementDataUrl) {
-                localStorage.setItem(`loan-agreement-${newDebt.id}`, JSON.stringify({ name: fileName, url: agreementDataUrl }));
-            }
+            const newDoc = await addDoc(debtsRef, debtData);
+            debtId = newDoc.id;
+            debtRef = newDoc;
         }
 
+        let fileUrl = existingFileUrl || "";
+        if (selectedFile && debtId) {
+          const fileRef = ref(storage, `loan-agreements/${borrowerId}/${debtId}/${selectedFile.name}`);
+          await uploadBytes(fileRef, selectedFile);
+          fileUrl = await getDownloadURL(fileRef);
+          await updateDoc(debtRef, { loanAgreementUrl: fileUrl });
+        } else if (!selectedFile && !existingFileUrl && debtId) {
+          await updateDoc(debtRef, { loanAgreementUrl: "" });
+        }
+
+        toast({ title: '成功', description: '借金情報が保存されました。' });
         setIsOpen(false);
     } catch (error) {
       console.error('Error saving debt: ', error);
@@ -241,11 +237,9 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
 
   const removeFile = (e: React.MouseEvent) => {
     e.stopPropagation();
-    setAgreementDataUrl(null);
+    setSelectedFile(null);
     setFileName(null);
-    if(debt?.id) {
-      localStorage.removeItem(`loan-agreement-${debt.id}`);
-    }
+    setExistingFileUrl(null);
   };
 
   return (
@@ -271,6 +265,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                     <Select
                         onValueChange={field.onChange}
                         value={field.value}
+                        disabled={!!debt?.id} // Disable if editing
                     >
                         <FormControl>
                         <SelectTrigger>
@@ -298,8 +293,9 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                     placeholder="例: 宮園 一雄"
                     value={newBorrowerName}
                     onChange={(e) => setNewBorrowerName(e.target.value)}
+                     disabled={!!debt?.id} // Disable if editing
                   />
-                  <Button type="button" onClick={handleAddNewBorrower} disabled={!newBorrowerName.trim()}>
+                  <Button type="button" onClick={handleAddNewBorrower} disabled={!newBorrowerName.trim() || !!debt?.id}>
                     登録
                   </Button>
                 </div>
@@ -409,15 +405,9 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                   {fileName ? (
                     <div className="flex items-center gap-2 text-green-600">
                       <FileIcon className="h-8 w-8" />
-                      <a 
-                        href={agreementDataUrl!} 
-                        target="_blank" 
-                        rel="noopener noreferrer" 
-                        onClick={(e) => e.stopPropagation()}
-                        className="font-medium underline"
-                      >
+                      <span className="font-medium">
                         {fileName}
-                      </a>
+                      </span>
                       <Button
                         variant="ghost"
                         size="icon"
@@ -460,5 +450,3 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     </Dialog>
   );
 }
-
-    

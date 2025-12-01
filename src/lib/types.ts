@@ -8,11 +8,11 @@ export type Payment = {
 export type Borrower = {
   id: string; // id is now mandatory
   name: string;
+  createdAt?: any;
 };
 
 export type Debt = {
   id: string;
-  // borrowerId and borrowerName are removed, as they are implicit in the subcollection structure
   amount: number;
   fee: number;
   issueDate: string; 
@@ -20,9 +20,11 @@ export type Debt = {
   outstandingBalance: number;
   dueDate: string; 
   loanReason?: string;
-  loanAgreementUrl?: string; // 借用書のURL (Data URL)
+  loanAgreementUrl?: string; // 借用書のURL
   installments: number; // Number of payments
   repayments: { paid: boolean; date?: any }[]; // Array to track each payment
+  createdAt?: any;
+  updatedAt?: any;
 };
 
 export type DelinquencyAlert = {
