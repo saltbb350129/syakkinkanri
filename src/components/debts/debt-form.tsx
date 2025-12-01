@@ -48,6 +48,7 @@ import {
   Loader2,
   XCircle,
 } from 'lucide-react';
+import Image from 'next/image';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { useDropzone } from 'react-dropzone';
@@ -71,28 +72,39 @@ type DebtFormProps = {
   borrowers: (Borrower & { id: string; })[] | null;
 };
 
+// Function to convert file to Data URL
+const toDataURL = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = reject;
+    reader.readAsDataURL(file);
+  });
+
 export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) {
   const db = useFirestore();
   const { toast } = useToast();
 
   const [newBorrowerName, setNewBorrowerName] = useState('');
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [existingFileName, setExistingFileName] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const onDrop = useCallback((acceptedFiles: File[]) => {
     if (acceptedFiles.length > 0) {
       const file = acceptedFiles[0];
       setSelectedFile(file);
+      const previewUrl = URL.createObjectURL(file);
+      setPreview(previewUrl);
     }
   }, []);
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
     accept: {
-      'application/pdf': ['.pdf'],
       'image/jpeg': ['.jpg', '.jpeg'],
       'image/png': ['.png'],
+      'application/pdf': ['.pdf'],
     },
     maxFiles: 1,
   });
@@ -113,7 +125,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       form.reset();
       setSelectedFile(null);
       setNewBorrowerName('');
-      setExistingFileName(null);
+      setPreview(debt?.loanAgreementUrl || null);
 
       if (debt) {
         form.reset({
@@ -124,9 +136,6 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
           issueDate: debt.issueDate ? new Date(debt.issueDate) : new Date(),
           loanReason: debt.loanReason,
         });
-        if (debt.loanAgreementName) {
-          setExistingFileName(debt.loanAgreementName);
-        }
       } else {
         form.reset({
           borrowerId: '',
@@ -138,8 +147,18 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
         });
       }
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debt, isOpen, form]);
 
+  // Clean up preview URL
+  useEffect(() => {
+    return () => {
+      if (preview && !preview.startsWith('data:')) {
+        URL.revokeObjectURL(preview);
+      }
+    };
+  }, [preview]);
+  
   const handleAddNewBorrower = useCallback(async () => {
     if (!db || !newBorrowerName.trim()) {
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。' });
@@ -158,10 +177,11 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     }
   }, [db, newBorrowerName, form, toast]);
 
+
   async function onSubmit(values: DebtFormValues) {
     if (!db) return;
     setIsSaving(true);
-
+  
     try {
       let borrowerId = values.borrowerId;
       if (!borrowerId && newBorrowerName.trim()) {
@@ -179,19 +199,21 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
         setIsSaving(false);
         return;
       }
-      
       borrowerId = formValues.borrowerId;
-
-      const fileName = selectedFile ? selectedFile.name : existingFileName ?? '';
-
-      const debtData = {
+  
+      let fileDataUrl: string | null = debt?.loanAgreementUrl || null;
+      if (selectedFile) {
+        fileDataUrl = await toDataURL(selectedFile);
+      }
+  
+      const debtData: any = {
         ...values,
-        loanAgreementName: fileName,
+        loanAgreementUrl: fileDataUrl,
         issueDate: format(values.issueDate, 'yyyy-MM-dd'),
         dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
         updatedAt: serverTimestamp(),
       };
-
+      
       if (debt?.id) {
         const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
         await updateDoc(debtRef, debtData);
@@ -205,6 +227,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
         }
         await addDoc(collection(db, 'borrowers', borrowerId, 'debts'), newDebtData);
       }
+  
       toast({ title: '成功', description: '借金情報が保存されました。' });
       setIsOpen(false);
     } catch (error: any) {
@@ -222,10 +245,8 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   const removeFile = (e: React.MouseEvent) => {
     e.stopPropagation();
     setSelectedFile(null);
-    setExistingFileName(null);
+    setPreview(null);
   };
-  
-  const displayFileName = selectedFile?.name || existingFileName;
 
   return (
     <Dialog open={isOpen} onOpenChange={setIsOpen}>
@@ -382,32 +403,29 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                 <div
                   {...getRootProps()}
                   className={cn(
-                    "flex justify-center items-center w-full px-6 py-10 border-2 border-dashed rounded-md cursor-pointer hover:border-primary transition-colors",
+                    "flex justify-center items-center w-full px-6 py-4 border-2 border-dashed rounded-md cursor-pointer hover:border-primary transition-colors",
                     isDragActive && "border-primary bg-primary/10"
                   )}
                 >
                   <input {...getInputProps()} />
-                  {displayFileName ? (
-                    <div className="flex items-center gap-2 text-green-600">
-                      <FileIcon className="h-8 w-8" />
-                      <span className="font-medium">
-                        {displayFileName}
-                      </span>
+                  {preview ? (
+                    <div className="relative w-full h-48">
+                      <Image src={preview} alt="プレビュー" fill style={{ objectFit: 'contain' }} />
                       <Button
                         type="button"
-                        variant="ghost"
+                        variant="destructive"
                         size="icon"
-                        className="text-muted-foreground hover:text-destructive"
+                        className="absolute top-1 right-1 h-6 w-6"
                         onClick={removeFile}
                       >
-                        <XCircle className="h-5 w-5" />
+                        <XCircle className="h-4 w-4" />
                       </Button>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center gap-2 text-center text-muted-foreground">
                       <UploadCloud className="h-8 w-8" />
                       <p className="font-semibold">クリックまたはドラッグ&ドロップ</p>
-                      <p className="text-xs">PDF, PNG, JPGなど</p>
+                      <p className="text-xs">JPG, PNG, PDFなど</p>
                     </div>
                   )}
                 </div>

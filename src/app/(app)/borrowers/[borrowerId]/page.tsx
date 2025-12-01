@@ -6,11 +6,13 @@ import { doc, collection, deleteDoc, DocumentData } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal, FileText } from 'lucide-react';
+import { DollarSign, Landmark, PiggyBank, ReceiptText, MoreHorizontal } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { useMemo, useState, useCallback } from 'react';
+import Image from 'next/image';
+import Link from 'next/link';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -60,11 +62,10 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: 
                 <TableCell>{debt.loanReason || '-'}</TableCell>
                 <TableCell>{debt.dueDate}</TableCell>
                 <TableCell>
-                  {debt.loanAgreementName ? (
-                    <div className="flex items-center gap-2">
-                        <FileText className="h-4 w-4 text-muted-foreground" />
-                        <span>{debt.loanAgreementName}</span>
-                    </div>
+                  {debt.loanAgreementUrl ? (
+                    <Link href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer">
+                      <Image src={debt.loanAgreementUrl} alt="借用書" width={64} height={64} className="rounded-md object-cover" />
+                    </Link>
                   ) : (
                     '-'
                   )}
@@ -149,15 +150,15 @@ const MobileDebtCards = ({ debts, onEdit, onDelete }: { debts: Debt[], onEdit: (
                                 <span>最終期日:</span>
                                 <span>{debt.dueDate}</span>
                             </div>
-                            <div className="flex justify-between items-center">
-                                <span>借用書:</span>
-                                {debt.loanAgreementName ? (
-                                    <span className="text-right">{debt.loanAgreementName}</span>
-                                ) : (
-                                    <span>-</span>
-                                )}
+                         </div>
+                         {debt.loanAgreementUrl && (
+                            <div className="mt-4">
+                                <span className="text-sm text-muted-foreground">借用書:</span>
+                                <Link href={debt.loanAgreementUrl} target="_blank" rel="noopener noreferrer" className="block mt-1">
+                                    <Image src={debt.loanAgreementUrl} alt="借用書" width={80} height={80} className="rounded-md object-cover" />
+                                </Link>
                             </div>
-                        </div>
+                         )}
                     </CardContent>
                 </Card>
             ))

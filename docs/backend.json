@@ -101,9 +101,9 @@
           "type": "string",
           "description": "The reason for the loan."
         },
-        "loanAgreementName": {
+        "loanAgreementUrl": {
           "type": "string",
-          "description": "The name of the uploaded loan agreement document."
+          "description": "The Data URL of the uploaded loan agreement document."
         },
         "installments": {
           "type": "number",
