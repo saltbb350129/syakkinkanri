@@ -182,15 +182,13 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     let borrowerId = values.borrowerId;
 
     if (!borrowerId && newBorrowerName.trim()) {
-        const newId = await handleAddNewBorrower();
-        if (newId) {
-            borrowerId = newId;
-        } else {
-             toast({ variant: 'destructive', title: 'エラー', description: '借り手の作成に失敗したため、保存できませんでした。' });
-             return;
-        }
+      const newId = await handleAddNewBorrower();
+      if (!newId) {
+        toast({ variant: 'destructive', title: 'エラー', description: '借り手の作成に失敗したため、保存できませんでした。' });
+        return;
+      }
+      borrowerId = newId;
     }
-
 
     if (!borrowerId) {
         toast({ variant: 'destructive', title: 'エラー', description: '借り手を選択または新規作成してください。' });
@@ -218,11 +216,13 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             const { createdAt, ...updateData } = debtData;
             await updateDoc(debtRef, { ...updateData, updatedAt: serverTimestamp() });
             toast({ title: '成功', description: '借金情報が更新されました。' });
+             if (agreementDataUrl) {
+                localStorage.removeItem(`loan-agreement-${debt.id}`);
+            }
         } else {
             const debtsRef = collection(db, 'borrowers', borrowerId, 'debts');
             const newDebt = await addDoc(debtsRef, debtData);
             toast({ title: '成功', description: '新しい借金が追加されました。' });
-            // Save to local storage with the new ID
             if (agreementDataUrl) {
                 localStorage.setItem(`loan-agreement-${newDebt.id}`, JSON.stringify({ name: fileName, url: agreementDataUrl }));
             }
