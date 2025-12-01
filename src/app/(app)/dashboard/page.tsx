@@ -22,9 +22,9 @@ export default function DashboardPage() {
 
   const isLoading = borrowersLoading || debtsLoading;
 
-  const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount, uniqueBorrowers, delinquencyAlerts } = useMemo(() => {
+  const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount, uniqueBorrowers } = useMemo(() => {
     if (isLoading || !debtsSnapshot || !borrowersSnapshot) {
-        return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0, uniqueBorrowers: 0, delinquencyAlerts: [] };
+        return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0, uniqueBorrowers: 0 };
     }
     
     const borrowerMap = new Map(borrowersSnapshot.docs.map(doc => [doc.id, doc.data()]));
@@ -34,7 +34,7 @@ export default function DashboardPage() {
     let totalLent = 0;
     let outstandingBalance = 0;
     let activeDebts = 0;
-    const calculatedDelinquencyAlerts: DelinquencyAlert[] = [];
+    let delinquentCount = 0;
 
     debtsData.forEach(debt => {
       totalLent += debt.amount;
@@ -47,17 +47,8 @@ export default function DashboardPage() {
         borrowerIds.add(borrowerId);
       }
       
-      const borrower = borrowerMap.get(borrowerId);
-      const borrowerName = borrower?.name || '不明な借り手';
-
-      if (isDelinquent(debt, borrowerName)) {
-          calculatedDelinquencyAlerts.push({
-            loanId: debt.id,
-            borrowerName: borrowerName,
-            amountOverdue: debt.outstandingBalance,
-            dueDate: debt.dueDate,
-            contactInfo: borrowerId || '', 
-          });
+      if (isDelinquent(debt)) {
+        delinquentCount++;
       }
     });
 
@@ -65,9 +56,8 @@ export default function DashboardPage() {
       totalLent,
       outstandingBalance,
       activeDebts,
-      delinquentDebtsCount: calculatedDelinquencyAlerts.length,
+      delinquentDebtsCount: delinquentCount,
       uniqueBorrowers: borrowerIds.size,
-      delinquencyAlerts: calculatedDelinquencyAlerts
     };
   }, [debtsSnapshot, borrowersSnapshot, isLoading]);
 

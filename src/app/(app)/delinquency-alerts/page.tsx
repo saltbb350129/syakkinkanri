@@ -37,7 +37,7 @@ export default function DelinquencyAlertsPage() {
         const borrowerId = doc.ref.parent.parent!.id;
         const borrowerName = borrowerMap.get(borrowerId) || '不明な借り手';
         
-        if (isDelinquent(debt, borrowerName)) {
+        if (isDelinquent(debt)) {
           return {
             loanId: debt.id,
             borrowerName: borrowerName,
