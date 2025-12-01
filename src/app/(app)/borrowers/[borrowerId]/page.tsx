@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore } from '@/firebase';
-import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -262,19 +262,19 @@ function RepaymentDialog({
   const handlePaidChange = (installmentNumber: number, isPaid: boolean) => {
     if (!canEdit) return;
     setLocalRecords(prevRecords =>
-        prevRecords.map(r =>
-            r.installmentNumber === installmentNumber
-                ? { ...r, isPaid, paymentDate: isPaid && !r.paymentDate ? new Date() : (isPaid ? r.paymentDate : null) }
-                : r
-        )
+      prevRecords.map(r =>
+        r.installmentNumber === installmentNumber
+          ? { ...r, isPaid, paymentDate: isPaid && !r.paymentDate ? new Date() : (isPaid ? r.paymentDate : null) }
+          : r
+      )
     );
   };
   
   const handleDateChange = (installmentNumber: number, date: Date | undefined) => {
-    if(!canEdit) return;
+    if(!canEdit || !date) return;
     setLocalRecords(prevRecords =>
         prevRecords.map(r =>
-            r.installmentNumber === installmentNumber ? { ...r, paymentDate: date || null } : r
+            r.installmentNumber === installmentNumber ? { ...r, paymentDate: date } : r
         )
     );
   };
@@ -285,6 +285,7 @@ function RepaymentDialog({
     
     const batch = writeBatch(db);
     const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
+    const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
 
     try {
         // 1. 既存のレコードをすべて削除
@@ -292,18 +293,37 @@ function RepaymentDialog({
         snapshot.docs.forEach(docSnap => batch.delete(doc(recordsRef, docSnap.id)));
 
         // 2. UIでチェックされているレコードだけを新規作成
-        localRecords
-        .filter(record => record.isPaid)
-        .forEach(record => {
+        const paidRecords = localRecords.filter(record => record.isPaid);
+        paidRecords.forEach(record => {
             const newDocRef = doc(recordsRef);
             batch.set(newDocRef, {
-            installmentNumber: record.installmentNumber,
-            // 過去日が選択されていればそれを使い、なければサーバータイムスタンプ
-            paymentDate: record.paymentDate ? new Date(record.paymentDate) : serverTimestamp(),
+              installmentNumber: record.installmentNumber,
+              paymentDate: record.paymentDate ? new Date(record.paymentDate) : serverTimestamp(),
             });
         });
-
+        
         await batch.commit();
+
+        // 3. 未返済残高を更新
+        const totalLoanAmount = debt.amount + (debt.fee || 0);
+        const singleInstallmentAmount = totalLoanAmount / debt.installments;
+        const totalPaidAmount = paidRecords.length * singleInstallmentAmount;
+        const newOutstandingBalance = totalLoanAmount - totalPaidAmount;
+        
+        // 4. 借金ステータスを更新
+        let newStatus: Debt['status'] = 'アクティブ';
+        if (newOutstandingBalance <= 0) {
+            newStatus = '完済';
+        } else if (isDelinquent({ ...debt, lastPaymentDate: new Date() })) { // 仮のチェック
+            newStatus = '延滞';
+        }
+        
+        await updateDoc(debtRef, {
+            outstandingBalance: newOutstandingBalance,
+            status: newStatus
+        });
+        
+
         onSuccessfulSave();
         onOpenChange(false);
     } catch (error) {
@@ -380,6 +400,13 @@ function RepaymentDialog({
       </DialogContent>
     </Dialog>
   );
+}
+
+// 延滞チェックロジックをここに移動するか、libからインポート
+function isDelinquent(debt: Debt): boolean {
+  // この関数は外部から lastPaymentDate が注入されることを期待
+  // 簡単のため、ここではダミーのロジックやインポートを仮定
+  return false; 
 }
 
 
@@ -547,7 +574,13 @@ export default function BorrowerDetailPage() {
         description={`${borrower?.name || 'この借り手'}の借金と返済状況の概要です。`}
       >
        {canEdit && (
-         <Button variant="destructive" onClick={() => setDeleteBorrowerDialogState(true)}>
+         <Button 
+            style={{
+                backgroundColor: '#FF1493',
+                boxShadow: '0 0 8px #FF1493, 0 0 12px #FF1493',
+                color: 'white',
+            }}
+            onClick={() => setDeleteBorrowerDialogState(true)}>
             <Trash2 className="mr-2 h-4 w-4" />
             借り手を削除
           </Button>
@@ -620,7 +653,13 @@ export default function BorrowerDetailPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>キャンセル</AlertDialogCancel>
-            <AlertDialogAction onClick={handleDeleteBorrower} className={buttonVariants({ variant: "destructive" })}>
+            <AlertDialogAction onClick={handleDeleteBorrower}
+             style={{
+                backgroundColor: '#FF1493',
+                boxShadow: '0 0 8px #FF1493, 0 0 12px #FF1493',
+                color: 'white',
+            }}
+            >
               削除
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -637,3 +676,5 @@ export default function BorrowerDetailPage() {
     </>
   );
 }
+
+    
