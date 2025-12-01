@@ -4,7 +4,17 @@
 # The backend ID to deploy to. This is a user-defined ID for the backend.
 backendId: w-yachin-kanban-b
 
+# Settings for Cloud Run. These values are optimized for the free tier.
 runConfig:
-  # Increase this value if you'd like to automatically spin up
-  # more instances in response to increased traffic.
+  # The minimum number of container instances to keep running.
+  # Set to 0 to allow scaling to zero when there are no requests.
+  minInstances: 0
+  # The maximum number of container instances that can be created.
+  # Set to 1 to stay within the free tier for most use cases.
   maxInstances: 1
+  # The number of CPU cores to allocate to each instance.
+  cpu: 1
+  # The amount of memory in MiB to allocate to each instance.
+  memoryMiB: 512
+  # The number of concurrent requests that can be handled by a single instance.
+  concurrency: 80
