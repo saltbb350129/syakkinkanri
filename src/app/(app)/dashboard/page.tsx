@@ -4,7 +4,7 @@
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
@@ -15,16 +15,17 @@ import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
+  const { user } = useUser();
   
   const [stats, setStats] = useState({ totalLent: 0, outstandingBalance: 0, uniqueBorrowers: 0 });
   const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   useEffect(() => {
-    if (!db || borrowersLoading) return;
+    if (!db || !user || borrowersLoading) return;
     if (!borrowersSnapshot) {
       setIsLoading(false);
       return;
@@ -36,7 +37,7 @@ export default function DashboardPage() {
       const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
 
       for (const borrowerDoc of borrowersSnapshot) {
-        const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
+        const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrowerDoc.id, 'debts');
         const debtsSnapshot = await getDocs(debtsRef);
         debtsSnapshot.forEach(debtDoc => {
           allDebts.push({
@@ -75,7 +76,7 @@ export default function DashboardPage() {
     };
 
     fetchAllDebts();
-  }, [db, borrowersSnapshot, borrowersLoading]);
+  }, [db, user, borrowersSnapshot, borrowersLoading]);
 
 
   return (

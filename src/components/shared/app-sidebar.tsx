@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
@@ -54,12 +54,13 @@ export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
   const db = useFirestore();
+  const { user } = useUser();
   const router = useRouter();
   const { setOpenMobile } = useSidebar(); // <<< サイドバーの状態を管理するフック
 
   const [delinquentCount, setDelinquentCount] = useState(0);
 
-  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   const borrowers = useMemo(() => {
@@ -72,12 +73,12 @@ export function AppSidebar() {
 
 
   useEffect(() => {
-    if (!db || !borrowersSnapshot) return;
+    if (!db || !user || !borrowersSnapshot) return;
 
     const fetchDelinquentCount = async () => {
       let count = 0;
       for (const borrowerDoc of borrowersSnapshot) {
-        const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
+        const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrowerDoc.id, 'debts');
         const debtsSnapshot = await getDocs(debtsRef);
         debtsSnapshot.forEach(debtDoc => {
           const debtData = debtDoc.data() as Debt;
@@ -90,7 +91,7 @@ export function AppSidebar() {
     };
 
     fetchDelinquentCount();
-  }, [db, borrowersSnapshot]);
+  }, [db, user, borrowersSnapshot]);
 
 
   const handleLogout = async () => {

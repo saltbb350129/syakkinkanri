@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import type { Debt, Borrower } from '@/lib/types';
 import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
@@ -38,10 +38,11 @@ type AggregatedDebt = Partial<Debt> & {
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
+  const { user } = useUser();
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
 
-  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   const [aggregatedDebts, setAggregatedDebts] = useState<AggregatedDebt[]>([]);
@@ -51,7 +52,7 @@ export default function DebtsPage() {
   const isLoading = borrowersLoading || debtsLoading;
 
   useEffect(() => {
-    if (borrowersLoading || !borrowersSnapshot || !db) {
+    if (borrowersLoading || !borrowersSnapshot || !db || !user) {
         if (!borrowersLoading) {
             setDebtsLoading(false);
         }
@@ -71,7 +72,7 @@ export default function DebtsPage() {
         const allDebts: AggregatedDebt[] = [];
 
         for (const borrower of borrowersData) {
-            const debtsRef = collection(db, 'borrowers', borrower.id, 'debts');
+            const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrower.id, 'debts');
             const debtsSnapshot = await getDocs(debtsRef);
             
             if (debtsSnapshot.empty) {
@@ -104,23 +105,23 @@ export default function DebtsPage() {
 
     fetchAllDebts();
 
-  }, [borrowersSnapshot, borrowersLoading, db]);
+  }, [borrowersSnapshot, borrowersLoading, db, user]);
 
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
   const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
-    if (!debt || !debt.id || !debt.borrowerId || !db || !canEdit) return;
+    if (!debt || !debt.id || !debt.borrowerId || !db || !user || !canEdit) return;
     
-    const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
+    const debtDoc = doc(db, 'users', user.uid, 'borrowers', debt.borrowerId, 'debts', debt.id);
     await deleteDoc(debtDoc);
     
     setDeleteDialogState({ open: false });
     // This will trigger a re-fetch via useEffect dependencies
     setDebtsLoading(true);
 
-  }, [db, canEdit]);
+  }, [db, user, canEdit]);
   
   const openEditDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
     e.stopPropagation();

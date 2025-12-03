@@ -30,7 +30,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
-import { useFirestore } from '@/firebase';
+import { useFirestore, useUser } from '@/firebase';
 import type { Borrower, Debt } from '@/lib/types';
 import {
   addDoc,
@@ -84,6 +84,7 @@ const toDataURL = (file: File): Promise<string> =>
 
 export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) {
   const db = useFirestore();
+  const { user } = useUser();
   const { toast } = useToast();
   const { role } = useAuthRole();
   const isAdmin = role === 'admin';
@@ -164,12 +165,13 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   }, [preview]);
   
   const handleAddNewBorrower = useCallback(async () => {
-    if (!db || !newBorrowerName.trim()) {
+    if (!db || !user || !newBorrowerName.trim()) {
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。' });
       return null;
     }
     try {
-      const newBorrowerRef = await addDoc(collection(db, 'borrowers'), { name: newBorrowerName.trim(), createdAt: serverTimestamp() });
+      const borrowersColRef = collection(db, 'users', user.uid, 'borrowers');
+      const newBorrowerRef = await addDoc(borrowersColRef, { name: newBorrowerName.trim(), createdAt: serverTimestamp() });
       toast({ title: '成功', description: `「${newBorrowerName}」さんを新しい借り手として追加しました。` });
       form.setValue('borrowerId', newBorrowerRef.id, { shouldValidate: true });
       setNewBorrowerName('');
@@ -179,11 +181,11 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。' });
       return null;
     }
-  }, [db, newBorrowerName, form, toast]);
+  }, [db, user, newBorrowerName, form, toast]);
 
 
   async function onSubmit(values: DebtFormValues) {
-    if (!db) return;
+    if (!db || !user) return;
     setIsSaving(true);
   
     try {
@@ -221,7 +223,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       };
       
       if (debt?.id) {
-        const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
+        const debtRef = doc(db, 'users', user.uid, 'borrowers', borrowerId, 'debts', debt.id);
         // When editing, do not overwrite fields that are not in the form
         const { borrowerId: _, ...updateData } = debtData;
         await updateDoc(debtRef, updateData);
@@ -232,7 +234,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             outstandingBalance: values.amount + values.fee,
             createdAt: serverTimestamp(),
         }
-        await addDoc(collection(db, 'borrowers', borrowerId, 'debts'), newDebtData);
+        await addDoc(collection(db, 'users', user.uid, 'borrowers', borrowerId, 'debts'), newDebtData);
       }
   
       toast({ title: '成功', description: '借金情報が保存されました。' });

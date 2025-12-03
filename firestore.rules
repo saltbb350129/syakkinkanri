@@ -51,20 +51,5 @@ service cloud.firestore {
       allow get, list: if isSignedIn();
       allow create, update, delete: if isAdmin();
     }
-    
-     // Allow list access to the entire collection for admins/editors
-    match /borrowers {
-      allow list: if isAdmin() || isEditor();
-    }
-    
-    // Allow document-specific access for admins/editors
-    match /borrowers/{borrowerId} {
-      allow read, create, update, delete: if isAdmin() || isEditor();
-      
-      // Also allow access to all subcollections
-      match /{path=**} {
-         allow read, write: if isAdmin() || isEditor();
-      }
-    }
   }
 }

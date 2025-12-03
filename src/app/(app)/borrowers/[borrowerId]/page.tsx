@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useDoc, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useDoc, useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
@@ -41,7 +41,7 @@ import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
-import { format, fromUnixTime, differenceInDays } from 'date-fns';
+import { format, differenceInDays } from 'date-fns';
 import { useAuthRole } from '@/hooks/use-auth-role';
 
 
@@ -246,12 +246,14 @@ function RepaymentDialog({
   isOpen,
   onOpenChange,
   debt,
+  userId,
   borrowerId,
   onSuccessfulSave,
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   debt?: Debt;
+  userId: string;
   borrowerId: string;
   onSuccessfulSave: () => void;
 }) {
@@ -263,11 +265,11 @@ function RepaymentDialog({
   const canEdit = role === 'admin' || role === 'editor';
   
   useEffect(() => {
-    if (!isOpen || !debt || !db) return;
+    if (!isOpen || !debt || !db || !userId) return;
     
     const fetchAndSetRecords = async () => {
         setIsLoading(true);
-        const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
+        const recordsRef = collection(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
         const snapshot = await getDocs(recordsRef);
         const existingRecords = snapshot.docs.map(doc => {
             const data = doc.data() as Omit<PaymentRecord, 'id'>;
@@ -293,7 +295,7 @@ function RepaymentDialog({
     };
 
     fetchAndSetRecords();
-  }, [isOpen, debt, borrowerId, db]);
+  }, [isOpen, debt, userId, borrowerId, db]);
 
 
   const handlePaidChange = (installmentNumber: number, isPaid: boolean) => {
@@ -317,12 +319,12 @@ function RepaymentDialog({
   };
 
   const handleSave = async () => {
-    if (!debt || !db || !canEdit) return;
+    if (!debt || !db || !userId || !canEdit) return;
     setIsSaving(true);
     
     const batch = writeBatch(db);
-    const recordsRef = collection(db, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
-    const debtRef = doc(db, 'borrowers', borrowerId, 'debts', debt.id);
+    const recordsRef = collection(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
+    const debtRef = doc(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id);
 
     try {
         // 1. Delete existing records
@@ -454,12 +456,12 @@ function RepaymentDialog({
 export default function BorrowerDetailPage() {
   const { borrowerId } = useParams();
   const db = useFirestore();
+  const { user } = useUser();
   const router = useRouter();
   const isMobile = useIsMobile();
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   
-  // State to force re-fetching of payment records
   const [recordsVersion, setRecordsVersion] = useState(0);
 
   // Dialog states
@@ -471,9 +473,9 @@ export default function BorrowerDetailPage() {
 
 
   // Memoized Firestore references
-  const borrowerDocRef = useMemoFirebase(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
-  const debtsQuery = useMemoFirebase(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId, recordsVersion]); // Add recordsVersion dependency
-  const allBorrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowerDocRef = useMemoFirebase(() => db && user && borrowerId ? doc(db, 'users', user.uid, 'borrowers', borrowerId as string) : null, [db, user, borrowerId]);
+  const debtsQuery = useMemoFirebase(() => db && user && borrowerId ? collection(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts') : null, [db, user, borrowerId, recordsVersion]);
+  const allBorrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
 
 
   // Firestore data hooks
@@ -526,16 +528,16 @@ export default function BorrowerDetailPage() {
 
 
   const handleDeleteDebt = useCallback(async (debt?: Debt) => {
-    if (!debt?.id || !borrowerId || !db || !canEdit) return;
+    if (!debt?.id || !borrowerId || !db || !user || !canEdit) return;
     
-    const debtDoc = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
+    const debtDoc = doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debt.id);
     await deleteDoc(debtDoc);
     
     setDeleteDebtDialogState({ open: false });
-  }, [db, borrowerId, canEdit]);
+  }, [db, user, borrowerId, canEdit]);
   
   const handleDeleteBorrower = useCallback(async () => {
-    if (!borrowerId || !db || !canEdit) return;
+    if (!borrowerId || !db || !user || !canEdit) return;
   
     const batch = writeBatch(db);
   
@@ -543,11 +545,11 @@ export default function BorrowerDetailPage() {
     if (debtsSnapshot) {
       for (const debtDoc of debtsSnapshot) {
          // Also delete paymentRecords sub-subcollection
-        const paymentRecordsRef = collection(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
+        const paymentRecordsRef = collection(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
         const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
         paymentRecordsSnapshot.docs.forEach(prDoc => batch.delete(prDoc.ref));
 
-        batch.delete(doc(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
+        batch.delete(doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
       }
     }
   
@@ -559,7 +561,7 @@ export default function BorrowerDetailPage() {
     await batch.commit();
     setDeleteBorrowerDialogState(false);
     router.push('/debts');
-  }, [db, borrowerId, borrowerDocRef, debtsSnapshot, router, canEdit]);
+  }, [db, user, borrowerId, borrowerDocRef, debtsSnapshot, router, canEdit]);
 
   const openEditDialog = (debt: Debt) => {
     if (!canEdit) return;
@@ -683,7 +685,7 @@ export default function BorrowerDetailPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>キャンセル</AlertDialogCancel>
-            <AlertDialogAction onClick={() => handleDelete(deleteDebtDialogState.debt)} className={buttonVariants({ variant: "destructive" })}>
+            <AlertDialogAction onClick={() => handleDeleteDebt(deleteDebtDialogState.debt)} className={buttonVariants({ variant: "destructive" })}>
               削除
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -717,6 +719,7 @@ export default function BorrowerDetailPage() {
         isOpen={repaymentDialogState.open}
         onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}
         debt={repaymentDialogState.debt}
+        userId={user!.uid}
         borrowerId={borrowerId as string}
         onSuccessfulSave={handleRepaymentsSave}
       />

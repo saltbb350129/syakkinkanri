@@ -2,7 +2,7 @@
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
-import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
@@ -16,15 +16,16 @@ import Link from 'next/link';
 export default function DelinquencyAlertsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
+  const { user } = useUser();
 
   const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   useEffect(() => {
-    if (!db || borrowersLoading) return;
+    if (!db || !user || borrowersLoading) return;
     if (!borrowersSnapshot) {
       setIsLoading(false);
       return;
@@ -36,7 +37,7 @@ export default function DelinquencyAlertsPage() {
       const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
 
       for (const borrowerDoc of borrowersSnapshot) {
-        const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
+        const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrowerDoc.id, 'debts');
         const debtsSnapshot = await getDocs(debtsRef);
 
         debtsSnapshot.forEach(debtDoc => {
@@ -62,7 +63,7 @@ export default function DelinquencyAlertsPage() {
     };
 
     fetchDelinquentDebts();
-  }, [db, borrowersSnapshot, borrowersLoading]);
+  }, [db, user, borrowersSnapshot, borrowersLoading]);
 
   return (
     <>

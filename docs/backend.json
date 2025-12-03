@@ -101,7 +101,7 @@
           "description": "Unique identifier for the Repayment entity."
         },
         "loanId": {
-          "type": "string",_
+          "type": "string",
           "description": "Reference to Loan. (Relationship: Loan 1:N Repayment)"
         },
         "repaymentDate": {
