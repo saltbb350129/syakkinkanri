@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCollection, useFirestore } from '@/firebase';
 import type { Debt, Borrower } from '@/lib/types';
-import { collection, deleteDoc, doc, collectionGroup } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
 import {
   AlertDialog,
@@ -26,6 +26,8 @@ import {
 import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 import { Skeleton } from '@/components/ui/skeleton';
+import { useAuthRole } from '@/hooks/use-auth-role';
+
 
 type AggregatedDebt = Partial<Debt> & {
     id?: string; // debt id
@@ -36,23 +38,26 @@ type AggregatedDebt = Partial<Debt> & {
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
+  const { role } = useAuthRole();
+  const canEdit = role === 'admin' || role === 'editor';
 
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
-  const allDebtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
-  
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
-  const { data: allDebtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
 
   const [aggregatedDebts, setAggregatedDebts] = useState<AggregatedDebt[]>([]);
   const [borrowers, setBorrowers] = useState<(Borrower & { id: string; })[]>([]);
+  const [debtsLoading, setDebtsLoading] = useState(true);
 
   const isLoading = borrowersLoading || debtsLoading;
 
   useEffect(() => {
-    if (isLoading || !borrowersSnapshot || !allDebtsSnapshot) {
-      return;
+    if (borrowersLoading || !borrowersSnapshot || !db) {
+        if (!borrowersLoading) {
+            setDebtsLoading(false);
+        }
+        return;
     }
-    
+
     const borrowersData = borrowersSnapshot.docs.map(docSnap => ({
         id: docSnap.id,
         ...docSnap.data(),
@@ -61,57 +66,77 @@ export default function DebtsPage() {
 
     const borrowerMap = new Map(borrowersData.map(b => [b.id, b.name]));
 
-    const debtsWithBorrowerInfo = allDebtsSnapshot.docs.map(docSnap => {
-        const borrowerId = docSnap.ref.parent.parent!.id;
-        return {
-            ...docSnap.data(),
-            id: docSnap.id,
-            borrowerId: borrowerId,
-            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手'
-        };
-    });
+    const fetchAllDebts = async () => {
+        setDebtsLoading(true);
+        const allDebts: AggregatedDebt[] = [];
 
-    const borrowersWithDebts = new Set(debtsWithBorrowerInfo.map(d => d.borrowerId));
+        for (const borrower of borrowersData) {
+            const debtsRef = collection(db, 'borrowers', borrower.id, 'debts');
+            const debtsSnapshot = await getDocs(debtsRef);
+            
+            if (debtsSnapshot.empty) {
+                // Add borrower with no debts to the list
+                 allDebts.push({
+                    id: undefined,
+                    borrowerId: borrower.id,
+                    borrowerName: borrower.name,
+                    status: undefined,
+                    amount: undefined,
+                    outstandingBalance: undefined,
+                    dueDate: undefined,
+                });
+            } else {
+                debtsSnapshot.forEach(debtDoc => {
+                    allDebts.push({
+                        ...(debtDoc.data() as Debt),
+                        id: debtDoc.id,
+                        borrowerId: borrower.id,
+                        borrowerName: borrowerMap.get(borrower.id) || '不明な借り手',
+                    });
+                });
+            }
+        }
+        
+        allDebts.sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
+        setAggregatedDebts(allDebts);
+        setDebtsLoading(false);
+    };
 
-    const borrowersWithoutDebts = borrowersData
-      .filter(b => !borrowersWithDebts.has(b.id))
-      .map(b => ({
-        id: undefined,
-        borrowerId: b.id,
-        borrowerName: b.name,
-        status: undefined,
-        amount: undefined,
-        outstandingBalance: undefined,
-        dueDate: undefined,
-      }));
+    fetchAllDebts();
 
-    const finalDebts = [...debtsWithBorrowerInfo, ...borrowersWithoutDebts].sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
-
-    setAggregatedDebts(finalDebts);
-
-  }, [allDebtsSnapshot, borrowersSnapshot, isLoading]);
+  }, [borrowersSnapshot, borrowersLoading, db]);
 
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
   const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
-    if (!debt || !debt.id || !debt.borrowerId || !db) return;
+    if (!debt || !debt.id || !debt.borrowerId || !db || !canEdit) return;
     
     const debtDoc = doc(db, 'borrowers', debt.borrowerId, 'debts', debt.id);
     await deleteDoc(debtDoc);
     
     setDeleteDialogState({ open: false });
-  }, [db]);
+    // This will trigger a re-fetch via useEffect dependencies
+    setDebtsLoading(true);
+
+  }, [db, canEdit]);
   
   const openEditDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
     e.stopPropagation();
+     if (!canEdit) return;
     setDialogState({ open: true, debt });
   }
 
   const openDeleteDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
     e.stopPropagation();
+    if (!canEdit) return;
     setDeleteDialogState({ open: true, debt });
+  }
+  
+  const handleDialogSave = () => {
+    // Trigger re-fetch
+    setDebtsLoading(true); 
   }
 
   return (
@@ -120,10 +145,12 @@ export default function DebtsPage() {
         title="借金一覧"
         description="各借り手の個々の借金を追跡します。"
       >
-        <Button className="btn-gradient" onClick={() => setDialogState({ open: true, debt: null })}>
-          <PlusCircle className="mr-2 h-4 w-4" />
-          借金を追加
-        </Button>
+        {canEdit && (
+            <Button className="btn-gradient" onClick={() => setDialogState({ open: true, debt: null })}>
+                <PlusCircle className="mr-2 h-4 w-4" />
+                借金を追加
+            </Button>
+        )}
       </PageHeader>
       <Card>
         <CardContent className="pt-6">
@@ -135,25 +162,25 @@ export default function DebtsPage() {
                 <TableHead>金額</TableHead>
                 <TableHead>未回収残高</TableHead>
                 <TableHead>期日</TableHead>
-                <TableHead><span className="sr-only">アクション</span></TableHead>
+                {canEdit && <TableHead><span className="sr-only">アクション</span></TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
               {isLoading ? (
                 <>
                   <TableRow>
-                    <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                    <TableCell colSpan={canEdit ? 6 : 5}><Skeleton className="h-8 w-full" /></TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                    <TableCell colSpan={canEdit ? 6 : 5}><Skeleton className="h-8 w-full" /></TableCell>
                   </TableRow>
                   <TableRow>
-                    <TableCell colSpan={6}><Skeleton className="h-8 w-full" /></TableCell>
+                    <TableCell colSpan={canEdit ? 6 : 5}><Skeleton className="h-8 w-full" /></TableCell>
                   </TableRow>
                 </>
               ) : aggregatedDebts.length === 0 ? (
                  <TableRow>
-                    <TableCell colSpan={6} className="text-center text-muted-foreground">
+                    <TableCell colSpan={canEdit ? 6 : 5} className="text-center text-muted-foreground">
                       まだ借金や借り手は登録されていません。
                     </TableCell>
                 </TableRow>
@@ -191,28 +218,30 @@ export default function DebtsPage() {
                             {item.dueDate || '-'}
                         </Link>
                     </TableCell>
-                    <TableCell className="text-right">
-                       {/* 借金IDが存在する場合（つまり、実際の借金データである場合）のみメニューを表示 */}
-                       {item.id && (
-                        <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                            <Button variant="ghost" className="h-8 w-8 p-0" onClick={(e) => e.stopPropagation()}>
-                            <span className="sr-only">メニューを開く</span>
-                            <MoreHorizontal className="h-4 w-4" />
-                            </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={(e) => openEditDialog(e, item)}>編集</DropdownMenuItem>
-                            <DropdownMenuItem 
-                            className="text-destructive"
-                            onClick={(e) => openDeleteDialog(e, item)}
-                            >
-                            削除
-                            </DropdownMenuItem>
-                        </DropdownMenuContent>
-                        </DropdownMenu>
-                       )}
-                    </TableCell>
+                    {canEdit && (
+                        <TableCell className="text-right">
+                        {/* 借金IDが存在する場合（つまり、実際の借金データである場合）のみメニューを表示 */}
+                        {item.id && (
+                            <DropdownMenu>
+                            <DropdownMenuTrigger asChild>
+                                <Button variant="ghost" className="h-8 w-8 p-0" onClick={(e) => e.stopPropagation()}>
+                                <span className="sr-only">メニューを開く</span>
+                                <MoreHorizontal className="h-4 w-4" />
+                                </Button>
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent align="end">
+                                <DropdownMenuItem onClick={(e) => openEditDialog(e, item)}>編集</DropdownMenuItem>
+                                <DropdownMenuItem 
+                                className="text-destructive"
+                                onClick={(e) => openDeleteDialog(e, item)}
+                                >
+                                削除
+                                </DropdownMenuItem>
+                            </DropdownMenuContent>
+                            </DropdownMenu>
+                        )}
+                        </TableCell>
+                    )}
                     </TableRow>
                 ))
               )}
@@ -223,7 +252,10 @@ export default function DebtsPage() {
 
       <DebtForm
         isOpen={dialogState.open}
-        setIsOpen={(open) => setDialogState({ ...dialogState, open })}
+        setIsOpen={(open) => {
+            if (!open) handleDialogSave(); // re-fetch on close
+            setDialogState({ ...dialogState, open })
+        }}
         debt={dialogState.debt}
         borrowers={borrowers}
       />
@@ -246,4 +278,5 @@ export default function DebtsPage() {
       </AlertDialog>
     </>
   );
-}
+
+    
