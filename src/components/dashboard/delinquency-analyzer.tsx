@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { AlertTriangle, Loader, Sparkles } from 'lucide-react';
+import { AlertTriangle, Loader2, Sparkles } from 'lucide-react';
 import { analyzeDelinquencies } from '@/app/actions/kashikanri';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { DelinquencyAlert } from '@/lib/types';
@@ -36,7 +36,7 @@ export function DelinquencyAnalyzer({ alerts, isLoading }: DelinquencyAnalyzerPr
   };
 
   return (
-    <Card className="col-span-1 lg:col-span-3">
+    <Card className="col-span-1 lg:col-span-4">
       <CardHeader>
         <div className="flex items-center gap-2">
           <Sparkles className="h-6 w-6 text-primary" />
@@ -95,7 +95,7 @@ export function DelinquencyAnalyzer({ alerts, isLoading }: DelinquencyAnalyzerPr
              )}
             <Button onClick={handleAnalysis} disabled={isPending || alerts.length === 0} className="btn-gradient">
               {isPending ? (
-                <Loader className="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
               ) : (
                 <Sparkles className="mr-2 h-4 w-4" />
               )}

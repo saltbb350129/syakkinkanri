@@ -5,114 +5,77 @@ import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { useCollection, useFirestore } from '@/firebase';
-import { collection, collectionGroup, Query, DocumentData } from 'firebase/firestore';
-import type { Debt, Borrower, PaymentRecord } from '@/lib/types';
-import { useMemo } from 'react';
+import { collection, getDocs } from 'firebase/firestore';
+import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
+import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 import { Skeleton } from '@/components/ui/skeleton';
-import { fromUnixTime } from 'date-fns';
+import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
 
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
   
+  const [stats, setStats] = useState({ totalLent: 0, outstandingBalance: 0, uniqueBorrowers: 0 });
+  const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
-  const debtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
-  const paymentRecordsQuery = useMemo(() => db ? collectionGroup(db, 'paymentRecords') : null, [db]);
-
-
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
-  const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
-  const { data: paymentRecordsSnapshot, isLoading: paymentRecordsLoading } = useCollection<PaymentRecord>(paymentRecordsQuery);
 
-  const isLoading = borrowersLoading || debtsLoading || paymentRecordsLoading;
-
-  const lastPaymentMap = useMemo(() => {
-    if (!paymentRecordsSnapshot) return new Map<string, Date>();
-  
-    const map = new Map<string, Date>();
-  
-    paymentRecordsSnapshot.docs.forEach(doc => {
-      const data = doc.data();
-      let paymentDate: Date | null = null;
-      
-      if (data.paymentDate?.seconds) {
-        paymentDate = fromUnixTime(data.paymentDate.seconds);
-      } else if (data.paymentDate) {
-        try {
-            paymentDate = new Date(data.paymentDate);
-            if(isNaN(paymentDate.getTime())) paymentDate = null;
-        } catch (e) {
-            paymentDate = null;
-        }
-      }
-
-      if (!paymentDate) return;
-  
-      const debtId = doc.ref.parent.parent?.id;
-  
-      if (!debtId) return;
-  
-      const existingDate = map.get(debtId);
-      if (!existingDate || paymentDate > existingDate) {
-        map.set(debtId, paymentDate);
-      }
-    });
-  
-    return map;
-  }, [paymentRecordsSnapshot]);
-
-
-  const { totalLent, outstandingBalance, activeDebts, delinquentDebtsCount, uniqueBorrowers } = useMemo(() => {
-    if (isLoading || !debtsSnapshot || !borrowersSnapshot) {
-        return { totalLent: 0, outstandingBalance: 0, activeDebts: 0, delinquentDebtsCount: 0, uniqueBorrowers: 0 };
+  useEffect(() => {
+    if (!db || borrowersLoading) return;
+    if (!borrowersSnapshot) {
+      setIsLoading(false);
+      return;
     }
-    
-    const debtsData = debtsSnapshot.docs.map(doc => ({ id: doc.id, ref: doc.ref, ...doc.data() } as Debt & { id: string, ref: DocumentData }));
-    
-    const borrowerIds = new Set<string>();
-    let totalLent = 0;
-    let outstandingBalance = 0;
-    let activeDebts = 0;
 
-    debtsData.forEach(debt => {
-      totalLent += debt.amount;
-      outstandingBalance += debt.outstandingBalance;
+    const fetchAllDebts = async () => {
+      setIsLoading(true);
+      let allDebts: (Debt & { borrowerId: string; borrowerName: string })[] = [];
+      const borrowerMap = new Map(borrowersSnapshot.docs.map(doc => [doc.id, doc.data().name]));
 
-      if(debt.status === 'アクティブ' || debt.status === '延滞') activeDebts++;
+      for (const borrowerDoc of borrowersSnapshot.docs) {
+        const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
+        const debtsSnapshot = await getDocs(debtsRef);
+        debtsSnapshot.forEach(debtDoc => {
+          allDebts.push({
+            ...(debtDoc.data() as Debt),
+            id: debtDoc.id,
+            borrowerId: borrowerDoc.id,
+            borrowerName: borrowerMap.get(borrowerDoc.id) || '不明',
+          });
+        });
+      }
+
+      const calculatedStats = allDebts.reduce((acc, debt) => {
+        acc.totalLent += debt.amount;
+        acc.outstandingBalance += debt.outstandingBalance;
+        return acc;
+      }, { totalLent: 0, outstandingBalance: 0 });
+
+      setStats({
+        ...calculatedStats,
+        uniqueBorrowers: borrowersSnapshot.size
+      });
       
-      const borrowerId = debt.ref?.parent.parent?.id;
-      if (borrowerId) {
-        borrowerIds.add(borrowerId);
-      }
-    });
+      const delinquentAlerts = allDebts
+        .filter(debt => debt.status === '延滞' || isDelinquent(debt))
+        .map(debt => ({
+            loanId: debt.id,
+            borrowerName: debt.borrowerName,
+            amountOverdue: debt.outstandingBalance,
+            dueDate: debt.dueDate,
+            contactInfo: debt.borrowerId,
+        }));
+      
+      setDelinquentDebts(delinquentAlerts);
 
-    const delinquentCount = debtsSnapshot.docs.filter(doc => {
-      const debtData = doc.data() as Debt;
-      const debtId = doc.id;
-  
-      if (debtData.status === '完済') {
-        return false;
-      }
-
-      const lastPayment = lastPaymentMap.get(debtId);
-  
-      const debtWithLastPayment = {
-        ...debtData,
-        lastPaymentDate: lastPayment
-      } as Debt;
-  
-      return isDelinquent(debtWithLastPayment);
-    }).length;
-
-    return { 
-      totalLent,
-      outstandingBalance,
-      activeDebts,
-      delinquentDebtsCount: delinquentCount,
-      uniqueBorrowers: borrowerIds.size,
+      setIsLoading(false);
     };
-  }, [debtsSnapshot, borrowersSnapshot, isLoading, lastPaymentMap]);
+
+    fetchAllDebts();
+  }, [db, borrowersSnapshot, borrowersLoading]);
 
 
   return (
@@ -121,7 +84,7 @@ export default function DashboardPage() {
         title="ダッシュボード"
         description="おかえりなさい！あなたの借金ポートフォリオの概要です。"
       />
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-8">
         {isLoading ? (
             <>
                 <Skeleton className="h-28" />
@@ -133,31 +96,32 @@ export default function DashboardPage() {
             <>
                 <StatCard
                 title="貸付総額"
-                value={currencyFormatter.format(totalLent)}
+                value={currencyFormatter.format(stats.totalLent)}
                 icon={DollarSign}
                 description="全借金の元本総額です。"
                 />
                 <StatCard
                 title="未回収残高総額"
-                value={currencyFormatter.format(outstandingBalance)}
+                value={currencyFormatter.format(stats.outstandingBalance)}
                 icon={Landmark}
                 description="回収予定の未回収残高総額です。"
                 />
                 <StatCard
                 title="アクティブな借り手"
-                value={`${uniqueBorrowers}人`}
+                value={`${stats.uniqueBorrowers}人`}
                 icon={Users}
-                description={`${uniqueBorrowers}人のユニークな借り手がいます。`}
+                description={`${stats.uniqueBorrowers}人のユニークな借り手がいます。`}
                 />
                 <StatCard
                 title="延滞した借金"
-                value={`${delinquentDebtsCount}件`}
+                value={`${delinquentDebts.length}件`}
                 icon={AlertCircle}
                 description="支払い遅延のある借金です。"
                 />
             </>
         )}
       </div>
+      <DelinquencyAnalyzer alerts={delinquentDebts} isLoading={isLoading} />
     </>
   );
 }

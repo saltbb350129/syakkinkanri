@@ -27,11 +27,10 @@ import { useAuth, useCollection, useFirestore } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
-import { collection, collectionGroup } from 'firebase/firestore';
-import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
-import { useMemo } from 'react';
+import { collection, getDocs } from 'firebase/firestore';
+import type { Borrower, Debt } from '@/lib/types';
+import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
-import { fromUnixTime } from 'date-fns';
 
 const NeonBadge = ({ count }: { count: number }) => (
   <div
@@ -58,13 +57,10 @@ export function AppSidebar() {
   const router = useRouter();
   const { setOpenMobile } = useSidebar(); // <<< サイドバーの状態を管理するフック
 
-  const allDebtsQuery = useMemo(() => (db ? collectionGroup(db, 'debts') : null), [db]);
-  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
-  const paymentRecordsQuery = useMemo(() => db ? collectionGroup(db, 'paymentRecords') : null, [db]);
+  const [delinquentCount, setDelinquentCount] = useState(0);
 
-  const { data: allDebtsSnapshot } = useCollection<Debt>(allDebtsQuery);
-  const { data: borrowersSnapshot } = useCollection<Borrower>(borrowersQuery);
-  const { data: paymentRecordsSnapshot } = useCollection<PaymentRecord>(paymentRecordsQuery);
+  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+  const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   const borrowers = useMemo(() => {
     if (!borrowersSnapshot) return [];
@@ -74,64 +70,27 @@ export function AppSidebar() {
     }));
   }, [borrowersSnapshot]);
 
-  const lastPaymentMap = useMemo(() => {
-    if (!paymentRecordsSnapshot) return new Map<string, Date>();
-  
-    const map = new Map<string, Date>();
-  
-    paymentRecordsSnapshot.docs.forEach(doc => {
-      const data = doc.data();
-      let paymentDate: Date | null = null;
-      
-      if (data.paymentDate?.seconds) {
-        paymentDate = fromUnixTime(data.paymentDate.seconds);
-      } else if (data.paymentDate) {
-        try {
-            paymentDate = new Date(data.paymentDate);
-            if(isNaN(paymentDate.getTime())) paymentDate = null;
-        } catch (e) {
-            paymentDate = null;
-        }
-      }
 
-      if (!paymentDate) return;
-  
-      // debtId can be found from the path: .../borrowers/{bId}/debts/{dId}/paymentRecords/{prId}
-      const debtId = doc.ref.parent.parent?.id;
-  
-      if (!debtId) return;
-  
-      const existingDate = map.get(debtId);
-      if (!existingDate || paymentDate > existingDate) {
-        map.set(debtId, paymentDate);
-      }
-    });
-  
-    return map;
-  }, [paymentRecordsSnapshot]);
+  useEffect(() => {
+    if (!db || !borrowersSnapshot) return;
 
-
-  const delinquentCount = useMemo(() => {
-    if (!allDebtsSnapshot) return 0;
-  
-    return allDebtsSnapshot.docs.filter(doc => {
-      const debtData = doc.data() as Debt;
-      const debtId = doc.id;
-  
-      if (debtData.status === '完済') {
-        return false;
+    const fetchDelinquentCount = async () => {
+      let count = 0;
+      for (const borrowerDoc of borrowersSnapshot.docs) {
+        const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
+        const debtsSnapshot = await getDocs(debtsRef);
+        debtsSnapshot.forEach(debtDoc => {
+          const debtData = debtDoc.data() as Debt;
+          if (debtData.status !== '完済' && isDelinquent(debtData)) {
+            count++;
+          }
+        });
       }
-      
-      const lastPayment = lastPaymentMap.get(debtId);
-  
-      const debtWithLastPayment = {
-        ...debtData,
-        lastPaymentDate: lastPayment,
-      } as Debt;
-  
-      return isDelinquent(debtWithLastPayment);
-    }).length;
-  }, [allDebtsSnapshot, lastPaymentMap]);
+      setDelinquentCount(count);
+    };
+
+    fetchDelinquentCount();
+  }, [db, borrowersSnapshot]);
 
 
   const handleLogout = async () => {

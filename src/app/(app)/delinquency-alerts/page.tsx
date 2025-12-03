@@ -1,12 +1,11 @@
 
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useCollection, useFirestore } from '@/firebase';
-import { collection, collectionGroup } from 'firebase/firestore';
-import type { Debt, Borrower, DelinquencyAlert, PaymentRecord } from '@/lib/types';
+import { collection, getDocs } from 'firebase/firestore';
+import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
-import { fromUnixTime } from 'date-fns';
 
 import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent } from '@/components/ui/card';
@@ -18,89 +17,52 @@ export default function DelinquencyAlertsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
 
+  const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
   const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
-  const allDebtsQuery = useMemo(() => db ? collectionGroup(db, 'debts') : null, [db]);
-  const paymentRecordsQuery = useMemo(() => db ? collectionGroup(db, 'paymentRecords') : null, [db]);
-
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
-  const { data: allDebtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(allDebtsQuery);
-  const { data: paymentRecordsSnapshot, isLoading: paymentRecordsLoading } = useCollection<PaymentRecord>(paymentRecordsQuery);
 
-  const isLoading = borrowersLoading || debtsLoading || paymentRecordsLoading;
-
-  const lastPaymentMap = useMemo(() => {
-    if (!paymentRecordsSnapshot) return new Map<string, Date>();
-  
-    const map = new Map<string, Date>();
-  
-    paymentRecordsSnapshot.docs.forEach(doc => {
-      const data = doc.data();
-      let paymentDate: Date | null = null;
-      
-      if (data.paymentDate?.seconds) {
-        paymentDate = fromUnixTime(data.paymentDate.seconds);
-      } else if (data.paymentDate) {
-        try {
-            paymentDate = new Date(data.paymentDate);
-            if(isNaN(paymentDate.getTime())) paymentDate = null;
-        } catch (e) {
-            paymentDate = null;
-        }
-      }
-
-      if (!paymentDate) return;
-  
-      const debtId = doc.ref.parent.parent?.id;
-  
-      if (!debtId) return;
-  
-      const existingDate = map.get(debtId);
-      if (!existingDate || paymentDate > existingDate) {
-        map.set(debtId, paymentDate);
-      }
-    });
-  
-    return map;
-  }, [paymentRecordsSnapshot]);
-
-
-  const delinquentDebts: DelinquencyAlert[] = useMemo(() => {
-    if (isLoading || !borrowersSnapshot || !allDebtsSnapshot) {
-      return [];
+  useEffect(() => {
+    if (!db || borrowersLoading) return;
+    if (!borrowersSnapshot) {
+      setIsLoading(false);
+      return;
     }
 
-    const borrowerMap = new Map(borrowersSnapshot.docs.map(doc => [doc.id, doc.data().name]));
+    const fetchDelinquentDebts = async () => {
+      setIsLoading(true);
+      const alerts: DelinquencyAlert[] = [];
+      const borrowerMap = new Map(borrowersSnapshot.docs.map(doc => [doc.id, doc.data().name]));
 
-    return allDebtsSnapshot.docs
-      .map(doc => {
-        const debtData = { id: doc.id, ...doc.data() } as Debt;
-        const borrowerId = doc.ref.parent.parent!.id;
-        const borrowerName = borrowerMap.get(borrowerId) || '不明な借り手';
-        
-        if (debtData.status === '完済') {
-          return null;
-        }
+      for (const borrowerDoc of borrowersSnapshot.docs) {
+        const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
+        const debtsSnapshot = await getDocs(debtsRef);
 
-        const lastPayment = lastPaymentMap.get(debtData.id);
+        debtsSnapshot.forEach(debtDoc => {
+          const debtData = { id: debtDoc.id, ...debtDoc.data() } as Debt;
 
-        const debtWithLastPayment = {
-            ...debtData,
-            lastPaymentDate: lastPayment,
-        } as Debt;
+          if (debtData.status === '完済') {
+            return;
+          }
 
-        if (isDelinquent(debtWithLastPayment)) {
-          return {
-            loanId: debtData.id,
-            borrowerName: borrowerName,
-            amountOverdue: debtData.outstandingBalance,
-            dueDate: debtData.dueDate,
-            contactInfo: borrowerId, 
-          };
-        }
-        return null;
-      })
-      .filter((d): d is DelinquencyAlert => d !== null);
-  }, [borrowersSnapshot, allDebtsSnapshot, isLoading, lastPaymentMap]);
+          if (isDelinquent(debtData)) {
+            alerts.push({
+              loanId: debtData.id,
+              borrowerName: borrowerMap.get(borrowerDoc.id) || '不明な借り手',
+              amountOverdue: debtData.outstandingBalance,
+              dueDate: debtData.dueDate,
+              contactInfo: borrowerDoc.id,
+            });
+          }
+        });
+      }
+      setDelinquentDebts(alerts);
+      setIsLoading(false);
+    };
+
+    fetchDelinquentDebts();
+  }, [db, borrowersSnapshot, borrowersLoading]);
 
   return (
     <>
