@@ -68,12 +68,6 @@ export default function LoginPage() {
               ログイン
             </Button>
           </form>
-          <div className="mt-4 text-center text-sm">
-            アカウントをお持ちでないですか？{' '}
-            <Link href="/signup" className="underline">
-              サインアップ
-            </Link>
-          </div>
         </CardContent>
       </Card>
     </div>
