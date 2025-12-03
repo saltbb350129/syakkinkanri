@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore, useMemoFirebase, useUser, deleteDocumentNonBlocking, updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
-import { doc, collection, writeBatch, getDocs, serverTimestamp } from 'firebase/firestore';
+import { doc, collection, writeBatch, getDocs, serverTimestamp, query, where, getDocsFromCache } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -213,37 +213,6 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCli
 
 type LocalPaymentRecord = Omit<PaymentRecord, 'id'> & { isPaid: boolean };
 
-// 延滞チェックロジックをここに移動
-function isDelinquent(debt: Debt): boolean {
-  if (debt.status === '完済') {
-    return false;
-  }
-  
-  const now = new Date();
-  
-  // Determine the reference date: last payment date or issue date.
-  let referenceDate: Date | null = null;
-
-  if (debt.lastPaymentDate) {
-    if (typeof debt.lastPaymentDate.toDate === 'function') {
-        referenceDate = debt.lastPaymentDate.toDate();
-    } else {
-        referenceDate = new Date(debt.lastPaymentDate);
-    }
-  } else {
-    // If no payments have been made, use the issue date.
-    referenceDate = new Date(debt.issueDate);
-  }
-
-  if (!referenceDate || isNaN(referenceDate.getTime())) {
-    return false;
-  }
-  
-  const days = differenceInDays(now, referenceDate);
-  return days >= 60;
-}
-
-
 function RepaymentDialog({
   isOpen,
   onOpenChange,
@@ -366,18 +335,16 @@ function RepaymentDialog({
           .map(d => new Date(d!).getTime());
 
         const lastPaymentDate = paidDates.length > 0 ? new Date(Math.max(...paidDates)) : null;
-
-        const debtForStatusCheck: Debt = {
-            ...debt,
-            outstandingBalance: newOutstandingBalance,
-            lastPaymentDate: lastPaymentDate
-        };
         
         let newStatus: Debt['status'] = 'アクティブ';
         if (newOutstandingBalance <= 0) {
             newStatus = '完済';
-        } else if (isDelinquent(debtForStatusCheck)) {
-            newStatus = '延滞';
+        } else {
+             const now = new Date();
+             const referenceDate = lastPaymentDate ? new Date(lastPaymentDate) : new Date(debt.issueDate);
+             if (differenceInDays(now, referenceDate) >= 60) {
+                newStatus = '延滞';
+             }
         }
         
         const updateData = {
@@ -491,7 +458,7 @@ export default function BorrowerDetailPage() {
 
   // Memoized Firestore references
   const borrowerDocRef = useMemoFirebase(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
-  const debtsQuery = useMemoFirebase(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId, recordsVersion]);
+  const debtsQuery = useMemoFirebase(() => db && borrowerId ? query(collection(db, 'debts'), where('borrowerId', '==', borrowerId)) : null, [db, borrowerId, recordsVersion]);
   const allBorrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
 
 
@@ -545,13 +512,13 @@ export default function BorrowerDetailPage() {
 
 
   const handleDeleteDebt = useCallback((debt?: Debt) => {
-    if (!debt?.id || !borrowerId || !db || !canEdit) return;
+    if (!debt?.id || !db || !canEdit) return;
     
-    const debtDoc = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
+    const debtDoc = doc(db, 'debts', debt.id);
     deleteDocumentNonBlocking(debtDoc);
     
     setDeleteDebtDialogState({ open: false });
-  }, [db, borrowerId, canEdit]);
+  }, [db, canEdit]);
   
   const handleDeleteBorrower = useCallback(async () => {
     if (!borrowerId || !db || !canEdit) return;
@@ -559,22 +526,22 @@ export default function BorrowerDetailPage() {
     const batch = writeBatch(db);
   
     try {
-        if (debtsSnapshot) {
-            for (const debtDoc of debtsSnapshot) {
-                const paymentRecordsRef = collection(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
-                const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
-                paymentRecordsSnapshot.docs.forEach(prDoc => batch.delete(prDoc.ref));
-                batch.delete(doc(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
-            }
-        }
-    
+        const debtsCollectionRef = collection(db, 'debts');
+        const q = query(debtsCollectionRef, where("borrowerId", "==", borrowerId));
+        
+        const debtsToDeleteSnapshot = await getDocs(q);
+        
+        debtsToDeleteSnapshot.forEach((doc) => {
+            batch.delete(doc.ref);
+        });
+
         if (borrowerDocRef) {
             batch.delete(borrowerDocRef);
         }
     
         batch.commit().catch(error => {
             const permissionError = new FirestorePermissionError({
-                path: `borrowers/${borrowerId} and its subcollections`,
+                path: `borrowers/${borrowerId} and its related debts`,
                 operation: 'delete',
             });
             errorEmitter.emit('permission-error', permissionError);
@@ -585,12 +552,12 @@ export default function BorrowerDetailPage() {
 
     } catch (error) {
         const permissionError = new FirestorePermissionError({
-            path: `subcollections under borrowers/${borrowerId}`,
+            path: `debts related to borrower/${borrowerId}`,
             operation: 'list',
         });
         errorEmitter.emit('permission-error', permissionError);
     }
-  }, [db, borrowerId, borrowerDocRef, debtsSnapshot, router, canEdit]);
+  }, [db, borrowerId, borrowerDocRef, router, canEdit]);
 
   const openEditDialog = (debt: Debt) => {
     if (!canEdit) return;
@@ -607,7 +574,6 @@ export default function BorrowerDetailPage() {
   }
   
   const handleRepaymentsSave = () => {
-    // Increment version to trigger refetch in useCollection
     setRecordsVersion(v => v + 1);
   };
   
@@ -766,3 +732,5 @@ export default function BorrowerDetailPage() {
     </>
   );
 }
+
+    
