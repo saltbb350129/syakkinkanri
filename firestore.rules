@@ -22,15 +22,26 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
-    // Borrowers Collection
+    // Borrowers Collection & Subcollections
     // ------------------------------------------------------------------------
     match /borrowers/{borrowerId} {
       allow read: if isAdmin() || isEditor();
       allow create, update, delete: if isAdmin() || isEditor();
+
+      // Debts Subcollection
+      match /debts/{debtId} {
+        allow read: if isAdmin() || isEditor();
+        allow create, update, delete: if isAdmin() || isEditor();
+
+        // Payment Records Subcollection
+        match /paymentRecords/{paymentRecordId} {
+          allow read, write: if isAdmin() || isEditor();
+        }
+      }
     }
     
     // ------------------------------------------------------------------------
-    // Debts Collection & Subcollections
+    // Top-level Debts Collection
     // ------------------------------------------------------------------------
     match /debts/{debtId} {
        allow read: if isAdmin() || isEditor();
@@ -66,14 +77,6 @@ service cloud.firestore {
       allow read, write: if isAdmin();
        // Allow a user to be assigned a role during sign-up
       allow create: if request.auth.uid == userId;
-    }
-
-    // ------------------------------------------------------------------------
-    // Global Collections
-    // ------------------------------------------------------------------------
-    match /fees/{feeId} {
-      allow get, list: if isSignedIn();
-      allow create, update, delete: if isAdmin();
     }
   }
 }
