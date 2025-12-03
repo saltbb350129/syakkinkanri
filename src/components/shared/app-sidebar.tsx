@@ -12,7 +12,7 @@ import {
   SidebarSeparator,
   SidebarGroup,
   SidebarGroupLabel,
-  useSidebar, // <<< インポート
+  useSidebar,
 } from '@/components/ui/sidebar';
 import {
   LayoutDashboard,
@@ -23,13 +23,13 @@ import {
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useAuth, useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
-import { collection, getDocs, collectionGroup, query, where } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 
 const NeonBadge = ({ count }: { count: number }) => (
@@ -55,35 +55,25 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
-  const { setOpenMobile } = useSidebar(); // <<< サイドバーの状態を管理するフック
+  const { setOpenMobile } = useSidebar(); 
 
-  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const debtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), where('status', '!=', '完済')) : null, [db]);
-
-  const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
-  const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
-  
-  const borrowers = useMemo(() => {
-    if (!borrowersSnapshot) return [];
-    return borrowersSnapshot.map(doc => ({
-      id: doc.id,
-      ...doc,
-    }));
-  }, [borrowersSnapshot]);
+  const { data: debtsSnapshot } = useCollection<Debt>(debtsQuery);
 
   const delinquentCount = useMemo(() => {
     if (!debtsSnapshot) return 0;
     return debtsSnapshot.filter(isDelinquent).length;
   }, [debtsSnapshot]);
 
-
   const handleLogout = async () => {
-    await signOut(auth);
+    if (auth) {
+      await signOut(auth);
+    }
     router.push('/login');
   };
 
   const handleLinkClick = () => {
-    setOpenMobile(false); // <<< モバイル表示時にサイドバーを閉じる
+    setOpenMobile(false); 
   };
 
 
@@ -113,30 +103,6 @@ export function AppSidebar() {
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
-        <SidebarSeparator />
-        <SidebarGroup>
-          <SidebarGroupLabel className="flex items-center">
-            <Users className="mr-2" />
-            <span>借り手</span>
-          </SidebarGroupLabel>
-          <SidebarMenu>
-            {borrowers?.map((borrower) => (
-              <SidebarMenuItem key={borrower.id}>
-                <SidebarMenuButton
-                  asChild
-                  size="sm"
-                  isActive={pathname === `/borrowers/${borrower.id}`}
-                  className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
-                  tooltip={{ children: borrower.name }}
-                >
-                  <Link href={`/borrowers/${borrower.id}`} onClick={handleLinkClick}>
-                    <span className="truncate">{borrower.name}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            ))}
-          </SidebarMenu>
-        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="items-center">
         <Button onClick={handleLogout} variant="ghost" className="w-full justify-start group-data-[collapsible=icon]:justify-center">
