@@ -2,7 +2,8 @@
 # https://firebase.google.com/docs/app-hosting/configure
 
 # The backend ID to deploy to. This is a user-defined ID for the backend.
-backendId: w-yachin-kanban-b
+# This ID must be unique across all backends in the project.
+backendId: syakkin-kanri
 
 # Settings for Cloud Run. These values are optimized for the free tier.
 runConfig:
