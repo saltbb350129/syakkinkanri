@@ -97,7 +97,6 @@ export default function DebtsPage() {
       setAggregatedDebts(allItems);
       setDebtsLoading(false);
     }).catch(error => {
-      console.error("Debts page fetching failed:", error);
       const permissionError = new FirestorePermissionError({
           path: `debts`,
           operation: 'list',
@@ -121,11 +120,17 @@ export default function DebtsPage() {
     if (!debt || !debt.id || !debt.borrowerId || !db || !user || !canEdit) return;
     
     const debtDoc = doc(db, 'users', user.uid, 'borrowers', debt.borrowerId, 'debts', debt.id);
-    await deleteDoc(debtDoc);
+    deleteDoc(debtDoc).then(() => {
+        setDeleteDialogState({ open: false });
+        fetchAllData();
+    }).catch(error => {
+        const permissionError = new FirestorePermissionError({
+            path: debtDoc.path,
+            operation: 'delete',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+    });
     
-    setDeleteDialogState({ open: false });
-    fetchAllData();
-
   }, [db, user, canEdit, fetchAllData]);
   
   const openEditDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
