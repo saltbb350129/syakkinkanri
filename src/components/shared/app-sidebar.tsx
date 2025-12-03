@@ -1,4 +1,3 @@
-
 'use client';
 
 import {
@@ -64,16 +63,19 @@ export function AppSidebar() {
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   const borrowers = useMemo(() => {
-    if (!borrowersSnapshot) return [];
+    if (!user || !borrowersSnapshot) return []; // ユーザーがいない場合は空配列を返す
     return borrowersSnapshot.map(doc => ({
       id: doc.id,
       ...doc,
     }));
-  }, [borrowersSnapshot]);
+  }, [borrowersSnapshot, user]);
 
 
   useEffect(() => {
-    if (!db || !user || !borrowersSnapshot) return;
+    if (!db || !user || !borrowersSnapshot) {
+        setDelinquentCount(0); // ユーザーがいない場合はカウントを0に
+        return;
+    };
 
     const fetchDelinquentCount = async () => {
       let count = 0;
