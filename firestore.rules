@@ -36,7 +36,7 @@ service cloud.firestore {
     // but only if the query itself filters by the current user's ID.
     // The Firestore index on `userId` ensures this is efficient.
     match /{path=**}/debts/{debtId} {
-      allow read: if isOwner(resource.data.userId);
+      allow read: if isSignedIn() && request.query.where.size() > 0 && request.query.where[0][0] == 'userId' && request.query.where[0][2] == request.auth.uid;
     }
 
     // ------------------------------------------------------------------------
