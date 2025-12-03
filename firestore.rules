@@ -2,40 +2,6 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-
-    // ======== ロール判定関数 =========
-    function isAdmin() {
-      return request.auth != null &&
-             request.auth.token.email == "admin@example.com";
-    }
-
-    function isEditor() {
-      return request.auth != null &&
-             request.auth.token.email == "editor@example.com";
-    }
-
-    // ===== ルート階層（全コレクションの一覧）=====
-    // Next.js の useCollection がここに list を打つため必須
-    match /{document=**} {
-      allow read, write: if isAdmin() || isEditor();
-    }
-  }
-}
-
-service firebase.storage {
-  match /b/{bucket}/o {
-    
-    function isAdmin() {
-      return request.auth != null && request.auth.token.email == "admin@example.com";
-    }
-
-    function isEditor() {
-      return request.auth != null && request.auth.token.email == "editor@example.com";
-    }
-
-    match /{allPaths=**} {
-      allow read: if isAdmin() || isEditor();
-      allow write: if isAdmin();
-    }
+    // Rules will be added here.
   }
 }

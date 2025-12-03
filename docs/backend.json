@@ -176,8 +176,7 @@
   },
   "auth": {
     "providers": [
-      "password",
-      "anonymous"
+      "password"
     ]
   },
   "firestore": {
@@ -187,7 +186,7 @@
         "definition": {
           "entityName": "Borrower",
           "schema": {
-            "$ref": "#/backend/entities/Borrower"
+            "$ref": "#/entities/Borrower"
           },
           "description": "Stores borrower profile information. Each document represents a single borrower.",
           "params": [
@@ -202,7 +201,7 @@
               "definition": {
                 "entityName": "Debt",
                 "schema": {
-                  "$ref": "#/backend/entities/Debt"
+                  "$ref": "#/entities/Debt"
                 },
                 "description": "Stores individual debt records for a specific borrower. Each document is a separate loan.",
                 "params": [
@@ -216,7 +215,6 @@
           ]
         }
       }
-    ],
-    "reasoning": "The Firestore structure is designed to manage borrower and loan information efficiently. The core entity is `Borrower`. Each borrower document can contain a `debts` subcollection. This allows a single borrower to have multiple, distinct debts, each with its own reason, terms, and repayment schedule, which is a more scalable and organized approach. Loan agreements are stored as Data URLs within the corresponding `Debt` document."
+    ]
   }
 }
