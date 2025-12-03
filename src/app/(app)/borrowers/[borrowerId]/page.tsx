@@ -2,7 +2,7 @@
 
 import { useParams, useRouter } from 'next/navigation';
 import { useDoc, useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
+import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp, updateDoc, Firestore } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -43,6 +43,8 @@ import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { format, differenceInDays } from 'date-fns';
 import { useAuthRole } from '@/hooks/use-auth-role';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -270,28 +272,37 @@ function RepaymentDialog({
     const fetchAndSetRecords = async () => {
         setIsLoading(true);
         const recordsRef = collection(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
-        const snapshot = await getDocs(recordsRef);
-        const existingRecords = snapshot.docs.map(doc => {
-            const data = doc.data() as Omit<PaymentRecord, 'id'>;
-            return {
-                installmentNumber: data.installmentNumber,
-                paymentDate: data.paymentDate?.toDate ? data.paymentDate.toDate() : new Date(data.paymentDate),
-                isPaid: true
-            };
-        });
+        try {
+            const snapshot = await getDocs(recordsRef);
+            const existingRecords = snapshot.docs.map(doc => {
+                const data = doc.data() as Omit<PaymentRecord, 'id'>;
+                return {
+                    installmentNumber: data.installmentNumber,
+                    paymentDate: data.paymentDate?.toDate ? data.paymentDate.toDate() : new Date(data.paymentDate),
+                    isPaid: true
+                };
+            });
 
-        const allPossibleRecords: LocalPaymentRecord[] = Array.from({ length: debt.installments }, (_, i) => {
-            const installmentNumber = i + 1;
-            const existing = existingRecords.find(r => r.installmentNumber === installmentNumber);
-            return existing || {
-                installmentNumber,
-                paymentDate: null,
-                isPaid: false
-            };
-        });
-        
-        setLocalRecords(allPossibleRecords);
-        setIsLoading(false);
+            const allPossibleRecords: LocalPaymentRecord[] = Array.from({ length: debt.installments }, (_, i) => {
+                const installmentNumber = i + 1;
+                const existing = existingRecords.find(r => r.installmentNumber === installmentNumber);
+                return existing || {
+                    installmentNumber,
+                    paymentDate: null,
+                    isPaid: false
+                };
+            });
+            
+            setLocalRecords(allPossibleRecords);
+        } catch (error) {
+            const permissionError = new FirestorePermissionError({
+                path: recordsRef.path,
+                operation: 'list',
+            });
+            errorEmitter.emit('permission-error', permissionError);
+        } finally {
+            setIsLoading(false);
+        }
     };
 
     fetchAndSetRecords();
@@ -327,11 +338,9 @@ function RepaymentDialog({
     const debtRef = doc(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id);
 
     try {
-        // 1. Delete existing records
         const snapshot = await getDocs(recordsRef);
         snapshot.docs.forEach(docSnap => batch.delete(doc(recordsRef, docSnap.id)));
 
-        // 2. Create new records from UI
         const paidRecords = localRecords.filter(record => record.isPaid);
         paidRecords.forEach(record => {
             const newDocRef = doc(recordsRef);
@@ -341,15 +350,19 @@ function RepaymentDialog({
             });
         });
         
-        await batch.commit();
+        batch.commit().catch(error => {
+            const permissionError = new FirestorePermissionError({
+                path: `users/${userId}/borrowers/${borrowerId}/debts/${debt.id}/paymentRecords`,
+                operation: 'write',
+            });
+            errorEmitter.emit('permission-error', permissionError);
+        });
 
-        // 3. Update outstanding balance
         const totalLoanAmount = debt.amount + (debt.fee || 0);
         const singleInstallmentAmount = totalLoanAmount / debt.installments;
         const totalPaidAmount = paidRecords.length * singleInstallmentAmount;
-        const newOutstandingBalance = Math.max(0, totalLoanAmount - totalPaidAmount); // Ensure it doesn't go below zero
+        const newOutstandingBalance = Math.max(0, totalLoanAmount - totalPaidAmount);
         
-        // 4. Update debt status
         const paidDates = paidRecords
           .map(r => r.paymentDate)
           .filter(d => d)
@@ -370,15 +383,27 @@ function RepaymentDialog({
             newStatus = '延滞';
         }
         
-        await updateDoc(debtRef, {
+        const updateData = {
             outstandingBalance: newOutstandingBalance,
             status: newStatus
+        };
+        updateDoc(debtRef, updateData).catch(error => {
+            const permissionError = new FirestorePermissionError({
+                path: debtRef.path,
+                operation: 'update',
+                requestResourceData: updateData,
+            });
+            errorEmitter.emit('permission-error', permissionError);
         });
 
         onSuccessfulSave();
         onOpenChange(false);
     } catch (error) {
-        console.error("Failed to save repayments:", error);
+         const permissionError = new FirestorePermissionError({
+            path: `users/${userId}/borrowers/${borrowerId}/debts/${debt.id}/paymentRecords`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
     } finally {
         setIsSaving(false);
     }
@@ -531,7 +556,13 @@ export default function BorrowerDetailPage() {
     if (!debt?.id || !borrowerId || !db || !user || !canEdit) return;
     
     const debtDoc = doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debt.id);
-    await deleteDoc(debtDoc);
+    deleteDoc(debtDoc).catch(error => {
+        const permissionError = new FirestorePermissionError({
+            path: debtDoc.path,
+            operation: 'delete',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+    });
     
     setDeleteDebtDialogState({ open: false });
   }, [db, user, borrowerId, canEdit]);
@@ -541,26 +572,38 @@ export default function BorrowerDetailPage() {
   
     const batch = writeBatch(db);
   
-    // 1. Delete all subcollections (debts and their subcollections)
-    if (debtsSnapshot) {
-      for (const debtDoc of debtsSnapshot) {
-         // Also delete paymentRecords sub-subcollection
-        const paymentRecordsRef = collection(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
-        const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
-        paymentRecordsSnapshot.docs.forEach(prDoc => batch.delete(prDoc.ref));
+    try {
+        if (debtsSnapshot) {
+            for (const debtDoc of debtsSnapshot) {
+                const paymentRecordsRef = collection(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
+                const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
+                paymentRecordsSnapshot.docs.forEach(prDoc => batch.delete(prDoc.ref));
+                batch.delete(doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
+            }
+        }
+    
+        if (borrowerDocRef) {
+            batch.delete(borrowerDocRef);
+        }
+    
+        batch.commit().catch(error => {
+            const permissionError = new FirestorePermissionError({
+                path: `users/${user.uid}/borrowers/${borrowerId} and its subcollections`,
+                operation: 'delete',
+            });
+            errorEmitter.emit('permission-error', permissionError);
+        });
 
-        batch.delete(doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
-      }
+        setDeleteBorrowerDialogState(false);
+        router.push('/debts');
+
+    } catch (error) {
+        const permissionError = new FirestorePermissionError({
+            path: `subcollections under users/${user.uid}/borrowers/${borrowerId}`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
     }
-  
-    // 2. Delete the main borrower document
-    if (borrowerDocRef) {
-      batch.delete(borrowerDocRef);
-    }
-  
-    await batch.commit();
-    setDeleteBorrowerDialogState(false);
-    router.push('/debts');
   }, [db, user, borrowerId, borrowerDocRef, debtsSnapshot, router, canEdit]);
 
   const openEditDialog = (debt: Debt) => {

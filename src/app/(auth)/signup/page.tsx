@@ -43,18 +43,15 @@ export default function SignupPage() {
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
       const user = userCredential.user;
 
-      // Add role to Firestore
       const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
       const roleDocRef = doc(db, roleCollection, user.uid);
       const roleData = { role: id };
 
       setDoc(roleDocRef, roleData)
         .then(() => {
-            // After successful role creation, redirect to dashboard
             router.push('/dashboard');
         })
         .catch(async (firestoreError) => {
-            // Firestore write failed, emit contextual error
             const permissionError = new FirestorePermissionError({
                 path: roleDocRef.path,
                 operation: 'create',
@@ -62,7 +59,6 @@ export default function SignupPage() {
             });
             errorEmitter.emit('permission-error', permissionError);
 
-            // IMPORTANT: Delete the created user if role setting fails to prevent inconsistent state
             if (user) {
                 await deleteUser(user);
             }
@@ -74,7 +70,6 @@ export default function SignupPage() {
       } else if (err.code === 'auth/configuration-not-found') {
         setError('Firebase Authenticationでメール/パスワード認証が有効になっていません。Firebaseコンソールで設定を確認してください。');
       } else {
-        console.error("Signup Error:", err);
         setError('サインアップ中にエラーが発生しました。');
       }
     }
