@@ -9,7 +9,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useCollection, useFirestore } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import type { Debt, Borrower } from '@/lib/types';
 import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
@@ -41,7 +41,7 @@ export default function DebtsPage() {
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
 
-  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   const [aggregatedDebts, setAggregatedDebts] = useState<AggregatedDebt[]>([]);
@@ -58,9 +58,9 @@ export default function DebtsPage() {
         return;
     }
 
-    const borrowersData = borrowersSnapshot.docs.map(docSnap => ({
+    const borrowersData = borrowersSnapshot.map(docSnap => ({
         id: docSnap.id,
-        ...docSnap.data(),
+        ...docSnap,
     }));
     setBorrowers(borrowersData);
 

@@ -2,7 +2,7 @@
 'use client';
 
 import { useMemo, useState, useEffect } from 'react';
-import { useCollection, useFirestore } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
@@ -20,7 +20,7 @@ export default function DelinquencyAlertsPage() {
   const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   useEffect(() => {
@@ -33,9 +33,9 @@ export default function DelinquencyAlertsPage() {
     const fetchDelinquentDebts = async () => {
       setIsLoading(true);
       const alerts: DelinquencyAlert[] = [];
-      const borrowerMap = new Map(borrowersSnapshot.docs.map(doc => [doc.id, doc.data().name]));
+      const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
 
-      for (const borrowerDoc of borrowersSnapshot.docs) {
+      for (const borrowerDoc of borrowersSnapshot) {
         const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
         const debtsSnapshot = await getDocs(debtsRef);
 

@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useDoc, useCollection, useFirestore } from '@/firebase';
+import { useDoc, useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp, updateDoc } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
@@ -471,9 +471,9 @@ export default function BorrowerDetailPage() {
 
 
   // Memoized Firestore references
-  const borrowerDocRef = useMemo(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
-  const debtsQuery = useMemo(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId, recordsVersion]); // Add recordsVersion dependency
-  const allBorrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowerDocRef = useMemoFirebase(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
+  const debtsQuery = useMemoFirebase(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId, recordsVersion]); // Add recordsVersion dependency
+  const allBorrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
 
 
   // Firestore data hooks
@@ -483,17 +483,17 @@ export default function BorrowerDetailPage() {
 
   const debts = useMemo(() => {
     if (!debtsSnapshot) return [];
-    return debtsSnapshot.docs.map(doc => ({
+    return debtsSnapshot.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...doc,
     })) as Debt[];
   }, [debtsSnapshot]);
 
   const allBorrowers = useMemo(() => {
     if (!allBorrowersSnapshot) return [];
-    return allBorrowersSnapshot.docs.map(doc => ({
+    return allBorrowersSnapshot.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...doc,
     })) as (Borrower & { id: string })[];
   }, [allBorrowersSnapshot]);
 
@@ -541,13 +541,13 @@ export default function BorrowerDetailPage() {
   
     // 1. Delete all subcollections (debts and their subcollections)
     if (debtsSnapshot) {
-      for (const debtDoc of debtsSnapshot.docs) {
+      for (const debtDoc of debtsSnapshot) {
          // Also delete paymentRecords sub-subcollection
         const paymentRecordsRef = collection(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
         const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
         paymentRecordsSnapshot.docs.forEach(prDoc => batch.delete(prDoc.ref));
 
-        batch.delete(debtDoc.ref);
+        batch.delete(doc(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
       }
     }
   
@@ -683,7 +683,7 @@ export default function BorrowerDetailPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>キャンセル</AlertDialogCancel>
-            <AlertDialogAction onClick={() => handleDeleteDebt(deleteDebtDialogState.debt)} className={buttonVariants({ variant: "destructive" })}>
+            <AlertDialogAction onClick={() => handleDelete(deleteDebtDialogState.debt)} className={buttonVariants({ variant: "destructive" })}>
               削除
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -64,9 +64,9 @@ export function AppSidebar() {
 
   const borrowers = useMemo(() => {
     if (!borrowersSnapshot) return [];
-    return borrowersSnapshot.docs.map(doc => ({
+    return borrowersSnapshot.map(doc => ({
       id: doc.id,
-      ...doc.data(),
+      ...doc,
     }));
   }, [borrowersSnapshot]);
 
@@ -76,7 +76,7 @@ export function AppSidebar() {
 
     const fetchDelinquentCount = async () => {
       let count = 0;
-      for (const borrowerDoc of borrowersSnapshot.docs) {
+      for (const borrowerDoc of borrowersSnapshot) {
         const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
         const debtsSnapshot = await getDocs(debtsRef);
         debtsSnapshot.forEach(debtDoc => {

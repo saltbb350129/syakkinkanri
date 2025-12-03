@@ -4,7 +4,7 @@
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
-import { useCollection, useFirestore } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase } from '@/firebase';
 import { collection, getDocs } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
@@ -20,7 +20,7 @@ export default function DashboardPage() {
   const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const borrowersQuery = useMemo(() => db ? collection(db, 'borrowers') : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
 
   useEffect(() => {
@@ -33,9 +33,9 @@ export default function DashboardPage() {
     const fetchAllDebts = async () => {
       setIsLoading(true);
       let allDebts: (Debt & { borrowerId: string; borrowerName: string })[] = [];
-      const borrowerMap = new Map(borrowersSnapshot.docs.map(doc => [doc.id, doc.data().name]));
+      const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
 
-      for (const borrowerDoc of borrowersSnapshot.docs) {
+      for (const borrowerDoc of borrowersSnapshot) {
         const debtsRef = collection(db, 'borrowers', borrowerDoc.id, 'debts');
         const debtsSnapshot = await getDocs(debtsRef);
         debtsSnapshot.forEach(debtDoc => {
@@ -56,7 +56,7 @@ export default function DashboardPage() {
 
       setStats({
         ...calculatedStats,
-        uniqueBorrowers: borrowersSnapshot.size
+        uniqueBorrowers: borrowersSnapshot.length
       });
       
       const delinquentAlerts = allDebts
