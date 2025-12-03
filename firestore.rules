@@ -1,43 +1,156 @@
-
+/**
+ * # Firestore Security Rules
+ *
+ * ## Core Philosophy
+ * This ruleset enforces a strict user-ownership model. All user-generated data,
+ * including borrowers, loans, repayments, and documents, is stored in a private
+ * data tree under the path `/users/{userId}`. Access to this data is granted only
+ * to the authenticated user whose UID matches the `userId` in the path. This ensures
+ * that users can only ever access their own information.
+ *
+ * ## Data Structure
+ * The data is organized hierarchically to reflect ownership:
+ * - `/users/{userId}/borrowers/{borrowerId}`: A user's private list of borrowers.
+ * - `/users/{userId}/borrowers/{borrowerId}/...`: Subcollections for loans, documents, etc.,
+ *   that belong to a specific borrower, all inheriting ownership from the top-level user.
+ * - `/fees/{feeId}`: A top-level collection for globally accessible fee information. This
+ *   data is public to read but write-protected.
+ *
+ * ## Key Security Decisions
+ * - **Strict Ownership**: All user-specific collections use path-based security. A user with
+ *   ID 'abc' can read `/users/abc/borrowers/xyz` but is denied access to
+ *   `/users/def/borrowers/123`.
+ * - **No User Listing**: Direct access to the `/users` collection is implicitly denied,
+ *   preventing malicious actors from listing all application users.
+ * - **Public Read-Only Data**: The `/fees` collection is readable by any user, signed in or
+ *   not, to allow the application to display fee information universally. Writes to this
+ *   collection are disabled from the client-side to protect global configuration.
+ * - **Prototyping Flexibility**: These rules focus on authorization (who can access what)
+ *   and intentionally do not validate the specific shape or data types of documents. This
+ *   allows for rapid development and schema changes on the front-end without requiring
+ *   backend rule updates.
+ *
+ * ## Denormalization for Authorization
+ * The security model relies on path-based ownership, where the owner's `userId` is part
+ * of the document path. This is a highly performant and secure pattern as it avoids costly
+ * database `get()` calls within the rules to check for ownership on related documents.
+ */
 rules_version = '2';
-
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions to check user roles based on email
-    function isAdmin() {
-      return request.auth.token.email == 'admin@example.com';
+    // ------------------------------------------------------------------------
+    // Helper Functions
+    // ------------------------------------------------------------------------
+
+    /**
+     * Checks if the user is authenticated.
+     */
+    function isSignedIn() {
+      return request.auth != null;
     }
 
-    function isEditor() {
-      return request.auth.token.email == 'editor@example.com';
-    }
-    
-    function isPrivilegedUser() {
-      return isAdmin() || isEditor();
-    }
-
-    // Rules for role documents. Only allow creation.
-    // This allows users to sign up and get their role assigned.
-    match /roles_admin/{userId} {
-      allow create: if request.auth.uid == userId;
-      allow read, update, delete: if false;
-    }
-    
-    match /roles_editor/{userId} {
-      allow create: if request.auth.uid == userId;
-      allow read, update, delete: if false;
+    /**
+     * Checks if the currently authenticated user's UID matches the provided userId.
+     * This is the core of the ownership-based security model.
+     * @param userId The user ID to check against the authenticated user.
+     */
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Rules for the borrowers collection and all subcollections.
-    // This single rule block covers everything.
-    match /borrowers/{borrowerId=**} {
-        // Admins can do anything.
-        allow read, write: if isAdmin();
-        
-        // Editors can read and create, but updates have restrictions.
-        allow read, create, delete: if isEditor();
-        allow update: if isEditor() && request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl;
+    /**
+     * A robust check for update and delete operations. It verifies that the user
+     * is the owner AND that the document they are trying to modify actually exists.
+     * This prevents unauthorized writes on non-existent paths.
+     * @param userId The user ID to verify ownership.
+     */
+    function isExistingOwner(userId) {
+      return isOwner(userId) && resource != null;
+    }
+
+    // ------------------------------------------------------------------------
+    // User Data Tree
+    // All data nested under /users/{userId} is owned by that user.
+    // ------------------------------------------------------------------------
+
+    /**
+     * @description Secures the 'borrowers' collection, granting access only to the user who owns the data.
+     * @path /users/{userId}/borrowers/{borrowerId}
+     * @allow A user with UID 'user123' can create a document at `/users/user123/borrowers/borrower-abc`.
+     * @deny A user with UID 'user456' is denied reading or writing to `/users/user123/borrowers/borrower-abc`.
+     * @principle Restricts access to a user's own data tree using path-based ownership.
+     */
+    match /users/{userId}/borrowers/{borrowerId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Secures the 'loans' subcollection, inheriting ownership from the parent user path.
+     * @path /users/{userId}/borrowers/{borrowerId}/loans/{loanId}
+     * @allow A user with UID 'user123' can list all documents under `/users/user123/borrowers/borrower-abc/loans`.
+     * @deny An anonymous user is denied any access to a user's loans.
+     * @principle Enforces inherited ownership for nested subcollections.
+     */
+    match /users/{userId}/borrowers/{borrowerId}/loans/{loanId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Secures the 'repayments' subcollection based on the top-level user's ownership.
+     * @path /users/{userId}/borrowers/{borrowerId}/loans/{loanId}/repayments/{repaymentId}
+     * @allow A user with UID 'user123' can delete a repayment at `/users/user123/borrowers/.../repayments/repay-xyz`.
+     * @deny A user cannot access repayments belonging to another user, even if they know the full path.
+     * @principle Enforces inherited ownership for deeply nested subcollections.
+     */
+    match /users/{userId}/borrowers/{borrowerId}/loans/{loanId}/repayments/{repaymentId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    /**
+     * @description Secures the 'documents' subcollection, allowing only the owner to manage them.
+     * @path /users/{userId}/borrowers/{borrowerId}/documents/{documentId}
+     * @allow A user with UID 'user123' can read a document at `/users/user123/borrowers/borrower-abc/documents/doc-xyz`.
+     * @deny Any user other than 'user123' is denied access to that same document.
+     * @principle Restricts access to a user's own data tree using path-based ownership.
+     */
+    match /users/{userId}/borrowers/{borrowerId}/documents/{documentId} {
+      allow get: if isOwner(userId);
+      allow list: if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isExistingOwner(userId);
+      allow delete: if isExistingOwner(userId);
+    }
+
+    // ------------------------------------------------------------------------
+    // Global Collections
+    // ------------------------------------------------------------------------
+
+    /**
+     * @description Manages global 'fees'. This data is public for anyone to read but is not writable from the client.
+     * @path /fees/{feeId}
+     * @allow Any user, including anonymous ones, can read or list documents from the `/fees` collection.
+     * @deny Any user attempt to create, update, or delete a fee document will be rejected.
+     * @principle Provides public read access for global configuration data while protecting it from client-side modification.
+     */
+    match /fees/{feeId} {
+      allow get: if true;
+      allow list: if true;
+      allow create: if false; // Writes should be handled by a trusted admin SDK.
+      allow update: if false;
+      allow delete: if false;
     }
   }
 }
