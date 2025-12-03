@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "firebase:deploy": "npm run build && firebase deploy --only hosting"
+    "firebase:deploy": "npm run build && firebase deploy --only hosting:syakkin"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.20.0",
