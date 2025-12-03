@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
 import type { Debt, Borrower } from '@/lib/types';
-import { collection, deleteDoc, doc, getDocs } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDocs, collectionGroup, query, where } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
 import {
   AlertDialog,
@@ -50,14 +50,15 @@ export default function DebtsPage() {
   const [debtsLoading, setDebtsLoading] = useState(true);
 
   const isLoading = borrowersLoading || debtsLoading;
-
-  useEffect(() => {
+  
+  const fetchAllData = useCallback(async () => {
     if (borrowersLoading || !borrowersSnapshot || !db || !user) {
         if (!borrowersLoading) {
             setDebtsLoading(false);
         }
         return;
     }
+    setDebtsLoading(true);
 
     const borrowersData = borrowersSnapshot.map(docSnap => ({
         id: docSnap.id,
@@ -67,45 +68,38 @@ export default function DebtsPage() {
 
     const borrowerMap = new Map(borrowersData.map(b => [b.id, b.name]));
 
-    const fetchAllDebts = async () => {
-        setDebtsLoading(true);
-        const allDebts: AggregatedDebt[] = [];
+    const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
+    const debtsSnapshot = await getDocs(debtsQuery);
+    const debtsData = debtsSnapshot.docs.map(debtDoc => {
+        const borrowerId = debtDoc.ref.parent.parent!.id;
+        return {
+            ...(debtDoc.data() as Debt),
+            id: debtDoc.id,
+            borrowerId: borrowerId,
+            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
+        };
+    });
 
-        for (const borrower of borrowersData) {
-            const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrower.id, 'debts');
-            const debtsSnapshot = await getDocs(debtsRef);
-            
-            if (debtsSnapshot.empty) {
-                // Add borrower with no debts to the list
-                 allDebts.push({
-                    id: undefined,
-                    borrowerId: borrower.id,
-                    borrowerName: borrower.name,
-                    status: undefined,
-                    amount: undefined,
-                    outstandingBalance: undefined,
-                    dueDate: undefined,
-                });
-            } else {
-                debtsSnapshot.forEach(debtDoc => {
-                    allDebts.push({
-                        ...(debtDoc.data() as Debt),
-                        id: debtDoc.id,
-                        borrowerId: borrower.id,
-                        borrowerName: borrowerMap.get(borrower.id) || '不明な借り手',
-                    });
-                });
-            }
-        }
-        
-        allDebts.sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
-        setAggregatedDebts(allDebts);
-        setDebtsLoading(false);
-    };
-
-    fetchAllDebts();
+    const borrowersWithDebts = new Set(debtsData.map(d => d.borrowerId));
+    const borrowersWithoutDebts = borrowersData
+        .filter(b => !borrowersWithDebts.has(b.id))
+        .map(b => ({
+            borrowerId: b.id,
+            borrowerName: b.name,
+        }));
+    
+    const allItems = [...debtsData, ...borrowersWithoutDebts];
+    
+    allItems.sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
+    setAggregatedDebts(allItems);
+    setDebtsLoading(false);
 
   }, [borrowersSnapshot, borrowersLoading, db, user]);
+
+
+  useEffect(() => {
+    fetchAllData();
+  }, [fetchAllData]);
 
 
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
@@ -118,10 +112,9 @@ export default function DebtsPage() {
     await deleteDoc(debtDoc);
     
     setDeleteDialogState({ open: false });
-    // This will trigger a re-fetch via useEffect dependencies
-    setDebtsLoading(true);
+    fetchAllData();
 
-  }, [db, user, canEdit]);
+  }, [db, user, canEdit, fetchAllData]);
   
   const openEditDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
     e.stopPropagation();
@@ -136,8 +129,7 @@ export default function DebtsPage() {
   }
   
   const handleDialogSave = () => {
-    // Trigger re-fetch
-    setDebtsLoading(true); 
+    fetchAllData();
   }
 
   return (
@@ -279,5 +271,4 @@ export default function DebtsPage() {
       </AlertDialog>
     </>
   );
-
-    
+}

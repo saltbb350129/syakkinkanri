@@ -3,7 +3,7 @@
 
 import { useMemo, useState, useEffect } from 'react';
 import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, collectionGroup, getDocs, query, where } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
 
@@ -33,31 +33,27 @@ export default function DelinquencyAlertsPage() {
 
     const fetchDelinquentDebts = async () => {
       setIsLoading(true);
-      const alerts: DelinquencyAlert[] = [];
       const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
+      
+      const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
+      const debtsSnapshot = await getDocs(debtsQuery);
+      
+      const alerts: DelinquencyAlert[] = [];
+      debtsSnapshot.forEach(debtDoc => {
+        const debtData = { id: debtDoc.id, ...debtDoc.data() } as Debt;
+        const borrowerId = debtDoc.ref.parent.parent!.id;
 
-      for (const borrowerDoc of borrowersSnapshot) {
-        const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrowerDoc.id, 'debts');
-        const debtsSnapshot = await getDocs(debtsRef);
+        if (debtData.status !== '完済' && isDelinquent(debtData)) {
+          alerts.push({
+            loanId: debtData.id,
+            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
+            amountOverdue: debtData.outstandingBalance,
+            dueDate: debtData.dueDate,
+            contactInfo: borrowerId,
+          });
+        }
+      });
 
-        debtsSnapshot.forEach(debtDoc => {
-          const debtData = { id: debtDoc.id, ...debtDoc.data() } as Debt;
-
-          if (debtData.status === '完済') {
-            return;
-          }
-
-          if (isDelinquent(debtData)) {
-            alerts.push({
-              loanId: debtData.id,
-              borrowerName: borrowerMap.get(borrowerDoc.id) || '不明な借り手',
-              amountOverdue: debtData.outstandingBalance,
-              dueDate: debtData.dueDate,
-              contactInfo: borrowerDoc.id,
-            });
-          }
-        });
-      }
       setDelinquentDebts(alerts);
       setIsLoading(false);
     };

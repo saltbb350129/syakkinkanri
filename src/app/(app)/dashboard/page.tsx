@@ -5,7 +5,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, collectionGroup, getDocs, query, where } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
@@ -31,23 +31,24 @@ export default function DashboardPage() {
       return;
     }
 
-    const fetchAllDebts = async () => {
+    const fetchAllData = async () => {
       setIsLoading(true);
-      let allDebts: (Debt & { borrowerId: string; borrowerName: string })[] = [];
       const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
-
-      for (const borrowerDoc of borrowersSnapshot) {
-        const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrowerDoc.id, 'debts');
-        const debtsSnapshot = await getDocs(debtsRef);
-        debtsSnapshot.forEach(debtDoc => {
-          allDebts.push({
-            ...(debtDoc.data() as Debt),
-            id: debtDoc.id,
-            borrowerId: borrowerDoc.id,
-            borrowerName: borrowerMap.get(borrowerDoc.id) || '不明',
-          });
-        });
-      }
+      
+      const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
+      const debtsSnapshot = await getDocs(debtsQuery);
+      
+      const allDebts = debtsSnapshot.docs.map(doc => {
+          const data = doc.data() as Debt;
+          const borrowerId = doc.ref.parent.parent!.id;
+          return {
+            ...data,
+            id: doc.id,
+            borrowerId: borrowerId,
+            borrowerName: borrowerMap.get(borrowerId) || '不明',
+          }
+        }
+      );
 
       const calculatedStats = allDebts.reduce((acc, debt) => {
         acc.totalLent += debt.amount;
@@ -75,7 +76,7 @@ export default function DashboardPage() {
       setIsLoading(false);
     };
 
-    fetchAllDebts();
+    fetchAllData();
   }, [db, user, borrowersSnapshot, borrowersLoading]);
 
 

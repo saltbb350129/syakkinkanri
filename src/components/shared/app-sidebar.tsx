@@ -1,3 +1,4 @@
+
 'use client';
 
 import {
@@ -26,7 +27,7 @@ import { useAuth, useCollection, useFirestore, useMemoFirebase, useUser } from '
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
-import { collection, getDocs } from 'firebase/firestore';
+import { collection, getDocs, collectionGroup, query, where } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
@@ -72,28 +73,27 @@ export function AppSidebar() {
 
 
   useEffect(() => {
-    if (!db || !user || !borrowersSnapshot) {
-        setDelinquentCount(0); // ユーザーがいない場合はカウントを0に
+    if (!db || !user) {
+        setDelinquentCount(0);
         return;
     };
 
     const fetchDelinquentCount = async () => {
+      const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
+      const debtsSnapshot = await getDocs(debtsQuery);
+      
       let count = 0;
-      for (const borrowerDoc of borrowersSnapshot) {
-        const debtsRef = collection(db, 'users', user.uid, 'borrowers', borrowerDoc.id, 'debts');
-        const debtsSnapshot = await getDocs(debtsRef);
-        debtsSnapshot.forEach(debtDoc => {
-          const debtData = debtDoc.data() as Debt;
-          if (debtData.status !== '完済' && isDelinquent(debtData)) {
-            count++;
-          }
-        });
-      }
+      debtsSnapshot.forEach(debtDoc => {
+        const debtData = debtDoc.data() as Debt;
+        if (debtData.status !== '完済' && isDelinquent(debtData)) {
+          count++;
+        }
+      });
       setDelinquentCount(count);
     };
 
     fetchDelinquentCount();
-  }, [db, user, borrowersSnapshot]);
+  }, [db, user]);
 
 
   const handleLogout = async () => {

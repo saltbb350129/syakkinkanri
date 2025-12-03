@@ -1,3 +1,4 @@
+
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -216,6 +217,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   
       const debtData: any = {
         ...values,
+        userId: user.uid, // Add userId for collection group queries
         loanAgreementUrl: fileDataUrl,
         issueDate: format(values.issueDate, 'yyyy-MM-dd'),
         dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
