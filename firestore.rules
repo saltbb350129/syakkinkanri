@@ -13,10 +13,6 @@ service cloud.firestore {
       return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
     }
 
-    function isPrivilegedUser() {
-      return isAdmin() || isEditor();
-    }
-    
     // Rules for role documents. Only allow creation.
     match /roles_admin/{userId} {
       allow create: if request.auth.uid == userId;
@@ -31,20 +27,20 @@ service cloud.firestore {
     // Rules for the borrowers collection
     match /borrowers {
       // Admins and Editors can list all borrowers
-      allow list: if isPrivilegedUser();
+      allow list: if isAdmin() || isEditor();
     }
 
     // Rules for individual borrower documents and their subcollections
     match /borrowers/{borrowerId} {
-      // Admins and Editors can read, create, update, and delete individual borrowers
-      allow read, create, delete: if isPrivilegedUser();
+      // Admins and Editors can read, create, and delete individual borrowers
+      allow read, create, delete: if isAdmin() || isEditor();
 
       // For updates, any privileged user is allowed as there are no image fields here.
-      allow update: if isPrivilegedUser();
+      allow update: if isAdmin() || isEditor();
 
       // Subcollection: debts
       match /debts/{debtId} {
-        allow read, list, create, delete: if isPrivilegedUser();
+        allow read, list, create, delete: if isAdmin() || isEditor();
         
         // Admins can update anything.
         // Editors can update a debt ONLY IF the loanAgreementUrl is NOT being changed.
@@ -52,7 +48,7 @@ service cloud.firestore {
         
         // Subcollection: paymentRecords
         match /paymentRecords/{recordId} {
-           allow read, list, create, update, delete: if isPrivilegedUser();
+           allow read, list, create, update, delete: if isAdmin() || isEditor();
         }
       }
     }
