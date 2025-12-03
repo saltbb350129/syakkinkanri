@@ -26,10 +26,12 @@ import { useAuth, useCollection, useFirestore, useMemoFirebase } from '@/firebas
 import { signOut } from 'firebase/auth';
 import { Button } from '../ui/button';
 import Logo from './logo';
-import { collection, query, where } from 'firebase/firestore';
+import { collection, query, where, getDoc, doc } from 'firebase/firestore';
 import type { Borrower, Debt } from '@/lib/types';
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
+import { getStorage, ref as storageRef, getDownloadURL } from 'firebase/storage';
+
 
 const NeonBadge = ({ count }: { count: number }) => (
   <div
@@ -54,7 +56,52 @@ export function AppSidebar() {
   const auth = useAuth();
   const db = useFirestore();
   const router = useRouter();
-  const { setOpenMobile } = useSidebar(); 
+  const { setOpenMobile } = useSidebar();
+  const [icon, setIcon] = useState<string | null>(null);
+
+  useEffect(() => {
+    // ローカルストレージからキャッシュを読み込む
+    const cachedIcon = localStorage.getItem('app-icon');
+    if (cachedIcon) {
+      try {
+        const parsedIcon = JSON.parse(cachedIcon);
+        if (parsedIcon) setIcon(parsedIcon);
+      } catch (e) {
+        console.error("Failed to parse cached icon from localStorage", e);
+      }
+    }
+
+    // FirestoreまたはStorageから最新のロゴURLを取得
+    const fetchLogo = async () => {
+      if (!db) return;
+      try {
+        const storage = getStorage();
+        const docRef = doc(db, 'settings', 'logo');
+        const snap = await getDoc(docRef);
+
+        let url: string | null = null;
+        if (snap.exists()) {
+          url = snap.data().url;
+        } else {
+          try {
+            url = await getDownloadURL(storageRef(storage, "logos/app-logo.png"));
+          } catch (storageError) {
+            console.log("Could not find logo in Storage either.");
+          }
+        }
+
+        if (url) {
+          setIcon(url);
+          localStorage.setItem('app-icon', JSON.stringify(url));
+        }
+
+      } catch (error) {
+        console.log("No custom logo found or error fetching it.", error);
+      }
+    };
+    fetchLogo();
+  }, [db]);
+
 
   const debtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), where('status', '!=', '完済')) : null, [db]);
   const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
@@ -81,72 +128,72 @@ export function AppSidebar() {
   };
 
   const handleLinkClick = () => {
-    setOpenMobile(false); 
+    setOpenMobile(false);
   };
 
 
   return (
     <Sidebar variant="inset" collapsible="icon">
       <SidebarHeader>
-          <Logo />
+        <Logo icon={icon} setIcon={setIcon} />
       </SidebarHeader>
       <SidebarContent>
         <SidebarMenu>
           {navItems.map((item) => (
             <SidebarMenuItem key={item.href}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={pathname.startsWith(item.href) && item.href !== '/'}
-                  tooltip={{ children: item.label }}
-                  className={pathname.startsWith(item.href) ? 'btn-gradient' : ''}
-                >
-                  <Link href={item.href} onClick={handleLinkClick}>
-                    <item.icon />
-                    <span>{item.label}</span>
-                  </Link>
-                </SidebarMenuButton>
-                 {item.href === '/delinquency-alerts' && delinquentCount > 0 && (
-                  <NeonBadge count={delinquentCount} />
-                )}
+              <SidebarMenuButton
+                asChild
+                isActive={pathname.startsWith(item.href) && item.href !== '/'}
+                tooltip={{ children: item.label }}
+                className={pathname.startsWith(item.href) ? 'btn-gradient' : ''}
+              >
+                <Link href={item.href} onClick={handleLinkClick}>
+                  <item.icon />
+                  <span>{item.label}</span>
+                </Link>
+              </SidebarMenuButton>
+              {item.href === '/delinquency-alerts' && delinquentCount > 0 && (
+                <NeonBadge count={delinquentCount} />
+              )}
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
         <SidebarSeparator />
-         <SidebarGroup>
+        <SidebarGroup>
           <SidebarGroupLabel className="flex items-center">
             <Users className="mr-2" />
             <span>借り手</span>
           </SidebarGroupLabel>
-            {borrowersLoading ? (
-                <div className="p-2 space-y-1">
-                    <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
-                    <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
-                    <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
-                </div>
-            ) : (
-                <SidebarMenu>
-                    {borrowers.map((borrower) => (
-                        <SidebarMenuItem key={borrower.id}>
-                            <SidebarMenuButton
-                                asChild
-                                isActive={pathname === `/borrowers/${borrower.id}`}
-                                tooltip={{children: borrower.name}}
-                                className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
-                            >
-                                <Link href={`/borrowers/${borrower.id}`} onClick={handleLinkClick}>
-                                <span>{borrower.name}</span>
-                                </Link>
-                            </SidebarMenuButton>
-                        </SidebarMenuItem>
-                    ))}
-                </SidebarMenu>
-            )}
+          {borrowersLoading ? (
+            <div className="p-2 space-y-1">
+              <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
+              <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
+              <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
+            </div>
+          ) : (
+            <SidebarMenu>
+              {borrowers.map((borrower) => (
+                <SidebarMenuItem key={borrower.id}>
+                  <SidebarMenuButton
+                    asChild
+                    isActive={pathname === `/borrowers/${borrower.id}`}
+                    tooltip={{ children: borrower.name }}
+                    className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
+                  >
+                    <Link href={`/borrowers/${borrower.id}`} onClick={handleLinkClick}>
+                      <span>{borrower.name}</span>
+                    </Link>
+                  </SidebarMenuButton>
+                </SidebarMenuItem>
+              ))}
+            </SidebarMenu>
+          )}
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="items-center">
         <Button onClick={handleLogout} variant="ghost" className="w-full justify-start group-data-[collapsible=icon]:justify-center">
-            <LogOut className="h-4 w-4 mr-2 group-data-[collapsible=icon]:mr-0" />
-            <span className="group-data-[collapsible=icon]:hidden">ログアウト</span>
+          <LogOut className="h-4 w-4 mr-2 group-data-[collapsible=icon]:mr-0" />
+          <span className="group-data-[collapsible=icon]:hidden">ログアウト</span>
         </Button>
       </SidebarFooter>
     </Sidebar>

@@ -1,64 +1,91 @@
 'use client';
-import React, { useRef, useState, useEffect } from 'react';
-import { useAuthRole } from '@/hooks/use-auth-role'; // Import the hook
+import React, { useRef, useState } from 'react';
+import { Loader2, ImageUp } from 'lucide-react';
+import Image from 'next/image';
+import { useAuthRole } from '@/hooks/use-auth-role';
+import { getStorage, ref as storageRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { getFirestore, doc, setDoc } from 'firebase/firestore';
+import { useToast } from '@/hooks/use-toast';
 
-export default function Logo() {
+interface LogoProps {
+  icon: string | null;
+  setIcon: (icon: string | null) => void;
+}
+
+export default function Logo({ icon, setIcon }: LogoProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const [iconUrl, setIconUrl] = useState<string | null>(null);
-  const { role } = useAuthRole(); // Get the user's role
+  const { role } = useAuthRole();
   const isAdmin = role === 'admin';
+  const { toast } = useToast();
+  const [isUploading, setIsUploading] = useState(false);
 
-  // ページ読み込み時に localStorage から復元
-  useEffect(() => {
-    const saved = localStorage.getItem('app-icon');
-    if (saved) {
-      setIconUrl(JSON.parse(saved));
-    }
-  }, []);
+  const handleIconChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    if (!isAdmin) return;
+    const file = event.target.files?.[0];
+    if (file) {
+      setIsUploading(true);
+      try {
+        // 1. Storageにアップロード
+        const storage = getStorage();
+        const logoStorageRef = storageRef(storage, 'logos/app-logo.png');
+        await uploadBytes(logoStorageRef, file);
+        const downloadURL = await getDownloadURL(logoStorageRef);
 
-  const handleClick = () => {
-    // Only allow admins to click and upload
-    if (isAdmin) {
-      fileInputRef.current?.click();
+        // 2. URLをFirestoreに保存
+        const db = getFirestore();
+        const settingsDocRef = doc(db, 'settings', 'logo');
+        await setDoc(settingsDocRef, { url: downloadURL });
+        
+        // 3. 表示を更新し、ローカルストレージにキャッシュ
+        setIcon(downloadURL); 
+        localStorage.setItem('app-icon', JSON.stringify(downloadURL));
+
+        toast({ title: "ロゴを更新しました。" });
+      } catch (error) {
+        console.error("Logo upload failed:", error);
+        toast({ title: "ロゴのアップロードに失敗しました。", variant: "destructive" });
+      } finally {
+        setIsUploading(false);
+      }
     }
   };
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const url = URL.createObjectURL(file);
-    setIconUrl(url);
-    // Note: Saving blob URL to localStorage isn't ideal as it's tied to session.
-    // A better approach would be to read the file as a Data URL.
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const dataUrl = reader.result as string;
-      localStorage.setItem('app-icon', JSON.stringify(dataUrl)); // 保存
-    };
-    reader.readAsDataURL(file);
+  const handleIconClick = () => {
+    if (!isAdmin || isUploading) return;
+    fileInputRef.current?.click();
   };
 
   return (
     <div className="flex items-center gap-2 p-2">
-      <div
-        className={`group relative h-10 w-10 rounded-lg flex items-center justify-center overflow-hidden border-2 border-dashed ${isAdmin ? 'cursor-pointer' : 'cursor-default'}`}
-        onClick={handleClick}
+      <div 
+        className="relative group h-10 w-10 rounded-lg flex items-center justify-center border-2 border-dashed"
+        onClick={isAdmin ? handleIconClick : undefined}
+        style={{ cursor: isAdmin ? 'pointer' : 'default' }}
       >
-        {isAdmin && (
-          <input
-            type="file"
-            ref={fileInputRef}
-            className="hidden"
-            accept="image/*"
-            onChange={handleChange}
-          />
+        <input 
+          type="file" 
+          ref={fileInputRef}
+          className="hidden" 
+          onChange={handleIconChange}
+          accept="image/*"
+          disabled={!isAdmin || isUploading}
+        />
+        {icon ? (
+          <Image src={icon} alt="icon" layout="fill" className="rounded-lg object-cover" />
+        ) : (
+          <div className="h-full w-full bg-muted rounded-lg" />
         )}
-        {iconUrl ? (
-          <img src={iconUrl} alt="App Logo" className="h-full w-full object-cover rounded-lg" />
-        ) : null}
+        {isAdmin && (
+          <div className="absolute inset-0 bg-black/50 rounded-lg flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+            {isUploading ? (
+              <Loader2 className="h-6 w-6 text-white animate-spin" />
+            ) : (
+              <ImageUp className="h-6 w-6 text-white" />
+            )}
+          </div>
+        )}
       </div>
-      <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-300 via-gray-500 to-gray-700 bg-clip-text text-transparent group-data-[collapsible=icon]:hidden">
+       <h1 className="text-4xl font-extrabold bg-gradient-to-r from-gray-300 via-gray-500 to-gray-700 bg-clip-text text-transparent group-data-[collapsible=icon]:hidden">
         借金管理
       </h1>
     </div>
