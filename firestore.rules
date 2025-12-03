@@ -47,11 +47,16 @@ service cloud.firestore {
        allow read: if isAdmin() || isEditor();
        
        allow create: if isAdmin()
-        || (isEditor() && !(request.resource.data.keys().hasAny(['loanAgreementUrl'])));
+        || (isEditor() && (
+             // loanAgreementUrl キーが存在しない、または、キーは存在するが値が null である
+             !('loanAgreementUrl' in request.resource.data)
+             || request.resource.data.loanAgreementUrl == null
+           ));
         
        allow update: if isAdmin()
         || (isEditor() && (
-             !(request.resource.data.keys().hasAny(['loanAgreementUrl']))
+             // loanAgreementUrl キーが存在しない、または、キーは存在するが値が変更されていない
+             !('loanAgreementUrl' in request.resource.data)
              || (request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl)
            ));
            
