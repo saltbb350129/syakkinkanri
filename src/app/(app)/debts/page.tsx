@@ -112,9 +112,6 @@ export default function DebtsPage() {
     setDeleteDialogState({ open: true, debt });
   }
   
-  const handleRowClick = (borrowerId: string) => {
-    router.push(`/borrowers/${borrowerId}`);
-  };
 
   return (
     <>
@@ -164,30 +161,38 @@ export default function DebtsPage() {
               ) : (
                 aggregatedDebts.map((item, index) => (
                     <TableRow 
-                      key={`${item.borrowerId}-${item.id || index}`} 
-                      className="cursor-pointer hover:bg-muted/50"
-                      onClick={() => handleRowClick(item.borrowerId)}
+                      key={`${item.borrowerId}-${item.id || index}`}
                     >
                       <TableCell className="font-medium">
-                        {item.borrowerName}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block hover:underline">
+                          {item.borrowerName}
+                        </Link>
                       </TableCell>
                       <TableCell>
-                        {item.status ? (
-                          <Badge 
-                            variant={item.status === '延滞' ? 'destructive' : item.status === '完済' ? 'default' : 'secondary'}
-                          >
-                            {item.status}
-                          </Badge>
-                        ) : '-'}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block">
+                          {item.status ? (
+                            <Badge 
+                              variant={item.status === '延滞' ? 'destructive' : item.status === '完済' ? 'default' : 'secondary'}
+                            >
+                              {item.status}
+                            </Badge>
+                          ) : '-'}
+                        </Link>
                       </TableCell>
                       <TableCell>
-                        {item.amount != null ? currencyFormatter.format(item.amount) : '-'}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block">
+                          {item.amount != null ? currencyFormatter.format(item.amount) : '-'}
+                        </Link>
                       </TableCell>
                       <TableCell>
-                        {item.outstandingBalance != null ? currencyFormatter.format(item.outstandingBalance) : '-'}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block">
+                          {item.outstandingBalance != null ? currencyFormatter.format(item.outstandingBalance) : '-'}
+                        </Link>
                       </TableCell>
                       <TableCell>
-                        {item.dueDate || '-'}
+                        <Link href={`/borrowers/${item.borrowerId}`} className="block">
+                          {item.dueDate || '-'}
+                        </Link>
                       </TableCell>
                       {canEdit && (
                         <TableCell className="text-right">
