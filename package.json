@@ -1,3 +1,4 @@
+
 {
   "name": "nextn",
   "version": "0.1.0",
@@ -9,7 +10,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "firebase:deploy": "npm run build && firebase deploy --only hosting:syakkin"
+    "firebase:deploy": "npm run build && firebase deploy --only hosting:syakkin-kanri"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.20.0",

@@ -1,6 +1,7 @@
+
 {
   "hosting": {
-    "syakkin": {
+    "syakkin-kanri": {
       "public": "out",
       "ignore": [
         "firebase.json",
@@ -12,14 +13,6 @@
           "source": "**",
           "destination": "/index.html"
         }
-      ]
-    },
-    "w-yachin-kanban": {
-      "public": "out",
-      "ignore": [
-        "firebase.json",
-        "**/.*",
-        "**/node_modules/**"
       ]
     }
   }
