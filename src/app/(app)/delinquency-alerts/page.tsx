@@ -3,7 +3,7 @@
 
 import { useMemo, useState, useEffect } from 'react';
 import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import { collection, collectionGroup, getDocs, query, where } from 'firebase/firestore';
+import { collection, query, where } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { isDelinquent } from '@/lib/delinquency';
 
@@ -12,65 +12,41 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 
 export default function DelinquencyAlertsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const { user } = useUser();
 
-  const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const debtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), where('status', '!=', '完済')) : null, [db]);
+  
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
+  const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
+  
+  const isLoading = borrowersLoading || debtsLoading;
 
-  useEffect(() => {
-    if (!db || !user || borrowersLoading) return;
-    if (!borrowersSnapshot) {
-      setIsLoading(false);
-      return;
+  const delinquentDebts = useMemo<DelinquencyAlert[]>(() => {
+    if (isLoading || !borrowersSnapshot || !debtsSnapshot) {
+      return [];
     }
 
-    const fetchDelinquentDebts = () => {
-      setIsLoading(true);
-      const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
-      
-      const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-      
-      getDocs(debtsQuery).then(debtsSnapshot => {
-        const alerts: DelinquencyAlert[] = [];
-        debtsSnapshot.forEach(debtDoc => {
-          const debtData = { id: debtDoc.id, ...debtDoc.data() } as Debt;
-          const borrowerId = debtDoc.ref.parent.parent!.id;
-
-          if (debtData.status !== '完済' && isDelinquent(debtData)) {
-            alerts.push({
-              loanId: debtData.id,
-              borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
-              amountOverdue: debtData.outstandingBalance,
-              dueDate: debtData.dueDate,
-              contactInfo: borrowerId,
-            });
-          }
+    const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
+    const alerts: DelinquencyAlert[] = [];
+    
+    debtsSnapshot.forEach(debtData => {
+      if (isDelinquent(debtData)) {
+        alerts.push({
+          loanId: debtData.id,
+          borrowerName: borrowerMap.get(debtData.borrowerId) || '不明な借り手',
+          amountOverdue: debtData.outstandingBalance,
+          dueDate: debtData.dueDate,
+          contactInfo: debtData.borrowerId,
         });
+      }
+    });
 
-        setDelinquentDebts(alerts);
-        setIsLoading(false);
-      }).catch(error => {
-        console.error("Delinquency alerts fetching failed:", error);
-        const permissionError = new FirestorePermissionError({
-            path: `debts`,
-            operation: 'list',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-        setIsLoading(false);
-      });
-    };
-
-    fetchDelinquentDebts();
-  }, [db, user, borrowersSnapshot, borrowersLoading]);
+    return alerts;
+  }, [isLoading, borrowersSnapshot, debtsSnapshot]);
 
   return (
     <>

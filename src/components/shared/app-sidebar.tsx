@@ -31,8 +31,6 @@ import { collection, getDocs, collectionGroup, query, where } from 'firebase/fir
 import type { Borrower, Debt } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 
 const NeonBadge = ({ count }: { count: number }) => (
   <div
@@ -56,54 +54,27 @@ export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
   const db = useFirestore();
-  const { user } = useUser();
   const router = useRouter();
   const { setOpenMobile } = useSidebar(); // <<< サイドバーの状態を管理するフック
 
-  const [delinquentCount, setDelinquentCount] = useState(0);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const debtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), where('status', '!=', '完済')) : null, [db]);
 
-  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
-
+  const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
+  
   const borrowers = useMemo(() => {
-    if (!user || !borrowersSnapshot) return []; // ユーザーがいない場合は空配列を返す
+    if (!borrowersSnapshot) return [];
     return borrowersSnapshot.map(doc => ({
       id: doc.id,
       ...doc,
     }));
-  }, [borrowersSnapshot, user]);
+  }, [borrowersSnapshot]);
 
-
-  useEffect(() => {
-    if (!db || !user) {
-        setDelinquentCount(0);
-        return;
-    };
-
-    const fetchDelinquentCount = () => {
-      const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-      
-      getDocs(debtsQuery).then(debtsSnapshot => {
-        let count = 0;
-        debtsSnapshot.forEach(debtDoc => {
-          const debtData = debtDoc.data() as Debt;
-          if (debtData.status !== '完済' && isDelinquent(debtData)) {
-            count++;
-          }
-        });
-        setDelinquentCount(count);
-      }).catch(error => {
-        console.error("Sidebar delinquent count fetching failed:", error);
-        const permissionError = new FirestorePermissionError({
-            path: `debts`,
-            operation: 'list',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-      });
-    };
-
-    fetchDelinquentCount();
-  }, [db, user]);
+  const delinquentCount = useMemo(() => {
+    if (!debtsSnapshot) return 0;
+    return debtsSnapshot.filter(isDelinquent).length;
+  }, [debtsSnapshot]);
 
 
   const handleLogout = async () => {

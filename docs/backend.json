@@ -10,235 +10,92 @@
           "type": "string",
           "description": "Unique identifier for the Borrower entity."
         },
-        "firstName": {
-          "type": "string",
-          "description": "First name of the borrower."
-        },
-        "lastName": {
-          "type": "string",
-          "description": "Last name of the borrower."
-        },
-        "contactNumber": {
-          "type": "string",
-          "description": "Contact phone number of the borrower."
-        },
-        "email": {
-          "type": "string",
-          "description": "Email address of the borrower.",
-          "format": "email"
-        },
-        "loanReason": {
-          "type": "string",
-          "description": "Reason for the loan."
-        },
-        "documentIds": {
-          "type": "array",
-          "description": "References to Documents. (Relationship: Borrower 1:N Document)",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "id",
-        "firstName",
-        "lastName",
-        "contactNumber",
-        "loanReason"
-      ]
-    },
-    "Loan": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Loan",
-      "type": "object",
-      "description": "Represents a loan issued to a borrower.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Loan entity."
-        },
-        "borrowerId": {
-          "type": "string",
-          "description": "Reference to Borrower. (Relationship: Borrower 1:N Loan)"
-        },
-        "amountLent": {
-          "type": "number",
-          "description": "The amount of money lent in the loan."
-        },
-        "interestRate": {
-          "type": "number",
-          "description": "The interest rate for the loan."
-        },
-        "loanDate": {
-          "type": "string",
-          "description": "The date when the loan was issued.",
-          "format": "date-time"
-        },
-        "feeIds": {
-          "type": "array",
-          "description": "References to Fees. (Relationship: Loan 1:N Fee)",
-          "items": {
-            "type": "string"
-          }
-        }
-      },
-      "required": [
-        "id",
-        "borrowerId",
-        "amountLent",
-        "interestRate",
-        "loanDate"
-      ]
-    },
-    "Repayment": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Repayment",
-      "type": "object",
-      "description": "Represents a repayment made on a loan.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Repayment entity."
-        },
-        "loanId": {
-          "type": "string",
-          "description": "Reference to Loan. (Relationship: Loan 1:N Repayment)"
-        },
-        "repaymentDate": {
-          "type": "string",
-          "description": "The date when the repayment was made.",
-          "format": "date-time"
-        },
-        "amountPaid": {
-          "type": "number",
-          "description": "The amount of money paid in the repayment."
-        },
-        "paymentMethod": {
-          "type": "string",
-          "description": "The method used for the repayment (e.g., cash, bank transfer)."
-        }
-      },
-      "required": [
-        "id",
-        "loanId",
-        "repaymentDate",
-        "amountPaid",
-        "paymentMethod"
-      ]
-    },
-    "Fee": {
-      "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Fee",
-      "type": "object",
-      "description": "Represents a fee associated with a loan.",
-      "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Fee entity."
-        },
         "name": {
           "type": "string",
-          "description": "Name of the fee (e.g., late fee, origination fee)."
+          "description": "Name of the borrower."
         },
-        "amount": {
-          "type": "number",
-          "description": "The amount of the fee."
-        },
-        "isGlobal": {
-          "type": "boolean",
-          "description": "Indicates whether the fee is applied globally or to a specific loan."
+        "createdAt": {
+            "type": "string",
+            "format": "date-time"
         }
       },
       "required": [
         "id",
-        "name",
-        "amount",
-        "isGlobal"
+        "name"
       ]
     },
-    "Document": {
+    "Debt": {
       "$schema": "http://json-schema.org/draft-07/schema#",
-      "title": "Document",
+      "title": "Debt",
       "type": "object",
-      "description": "Represents a document uploaded for a borrower.",
+      "description": "Represents a debt item.",
       "properties": {
-        "id": {
-          "type": "string",
-          "description": "Unique identifier for the Document entity."
-        },
-        "borrowerId": {
-          "type": "string",
-          "description": "Reference to Borrower. (Relationship: Borrower 1:N Document)"
-        },
-        "fileName": {
-          "type": "string",
-          "description": "Name of the uploaded file."
-        },
-        "fileType": {
-          "type": "string",
-          "description": "Type of the uploaded file (e.g., PDF, image)."
-        },
-        "fileSize": {
-          "type": "number",
-          "description": "Size of the uploaded file in bytes."
-        },
-        "uploadDate": {
-          "type": "string",
-          "description": "Date when the document was uploaded.",
-          "format": "date-time"
-        }
+        "id": { "type": "string" },
+        "borrowerId": { "type": "string" },
+        "amount": { "type": "number" },
+        "fee": { "type": "number" },
+        "issueDate": { "type": "string", "format": "date" },
+        "dueDate": { "type": "string", "format": "date" },
+        "status": { "type": "string", "enum": ["アクティブ", "完済", "延滞"] },
+        "outstandingBalance": { "type": "number" },
+        "loanReason": { "type": "string" },
+        "loanAgreementUrl": { "type": "string" },
+        "installments": { "type": "number" },
+        "lastPaymentDate": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": [
         "id",
         "borrowerId",
-        "fileName",
-        "fileType",
-        "fileSize",
-        "uploadDate"
+        "amount",
+        "fee",
+        "issueDate",
+        "dueDate",
+        "status",
+        "outstandingBalance",
+        "installments"
       ]
+    },
+    "PaymentRecord": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "title": "PaymentRecord",
+      "type": "object",
+      "description": "Represents a repayment made on a debt.",
+      "properties": {
+        "id": { "type": "string" },
+        "installmentNumber": { "type": "number" },
+        "paymentDate": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "installmentNumber", "paymentDate"]
     }
   },
   "auth": {
     "providers": [
-      "password",
-      "anonymous"
+      "password"
     ]
   },
   "firestore": [
     {
-      "path": "/users/{userId}/borrowers/{borrowerId}",
+      "path": "/borrowers/{borrowerId}",
       "schema": {
         "$ref": "#/entities/Borrower"
       },
-      "description": "Stores borrower information. Path-based ownership. All documents here are owned by {userId}."
+      "description": "Stores borrower information."
     },
     {
-      "path": "/users/{userId}/borrowers/{borrowerId}/loans/{loanId}",
+      "path": "/debts/{debtId}",
       "schema": {
-        "$ref": "#/entities/Loan"
+        "$ref": "#/entities/Debt"
       },
-      "description": "Stores loan information for each borrower. Path-based ownership. All documents here are owned by {userId}."
+      "description": "Stores all debt information."
     },
     {
-      "path": "/users/{userId}/borrowers/{borrowerId}/loans/{loanId}/repayments/{repaymentId}",
+      "path": "/debts/{debtId}/paymentRecords/{paymentRecordId}",
       "schema": {
-        "$ref": "#/entities/Repayment"
+        "$ref": "#/entities/PaymentRecord"
       },
-      "description": "Stores repayment information for each loan. Path-based ownership. All documents here are owned by {userId}."
-    },
-    {
-      "path": "/fees/{feeId}",
-      "schema": {
-        "$ref": "#/entities/Fee"
-      },
-      "description": "Stores fee information. Fees are global and can be read by all users."
-    },
-    {
-      "path": "/users/{userId}/borrowers/{borrowerId}/documents/{documentId}",
-      "schema": {
-        "$ref": "#/entities/Document"
-      },
-      "description": "Stores document information for each borrower. Path-based ownership. All documents here are owned by {userId}."
+      "description": "Stores repayment records for a specific debt."
     },
     {
         "path": "/roles_admin/{userId}",
@@ -249,7 +106,7 @@
             },
             "required": ["role"]
         },
-        "description": "Maps UIDs to the admin role. Only admins can read/write here."
+        "description": "Maps UIDs to the admin role."
     },
     {
         "path": "/roles_editor/{userId}",
@@ -260,7 +117,7 @@
             },
             "required": ["role"]
         },
-        "description": "Maps UIDs to the editor role. Only admins can read/write here."
+        "description": "Maps UIDs to the editor role."
     }
   ]
 }

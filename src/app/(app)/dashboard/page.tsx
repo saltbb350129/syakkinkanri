@@ -4,7 +4,7 @@ import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { DollarSign, Landmark, Users, AlertCircle } from 'lucide-react';
 import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import { collection, collectionGroup, getDocs, query, where } from 'firebase/firestore';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
@@ -16,78 +16,60 @@ import { FirestorePermissionError } from '@/firebase/errors';
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const { user } = useUser();
   
   const [stats, setStats] = useState({ totalLent: 0, outstandingBalance: 0, uniqueBorrowers: 0 });
   const [delinquentDebts, setDelinquentDebts] = useState<DelinquencyAlert[]>([]);
   const [isLoading, setIsLoading] = useState(true);
 
-  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const debtsQuery = useMemoFirebase(() => db ? collection(db, 'debts') : null, [db]);
+
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
+  const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
 
   useEffect(() => {
-    if (!db || !user || borrowersLoading) return;
-    if (!borrowersSnapshot) {
-      setIsLoading(false);
+    const loading = borrowersLoading || debtsLoading;
+    setIsLoading(loading);
+
+    if (loading || !borrowersSnapshot || !debtsSnapshot) {
       return;
     }
-
-    const fetchAllData = async () => {
-      setIsLoading(true);
+      
       const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
       
-      const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-      
-      getDocs(debtsQuery).then(debtsSnapshot => {
-        const allDebts = debtsSnapshot.docs.map(doc => {
-            const data = doc.data() as Debt;
-            const borrowerId = doc.ref.parent.parent!.id;
-            return {
-              ...data,
-              id: doc.id,
-              borrowerId: borrowerId,
-              borrowerName: borrowerMap.get(borrowerId) || '不明',
-            }
+      const allDebts = debtsSnapshot.map(doc => {
+          return {
+            ...doc,
+            id: doc.id,
+            borrowerName: borrowerMap.get(doc.borrowerId) || '不明',
           }
-        );
+        }
+      );
 
-        const calculatedStats = allDebts.reduce((acc, debt) => {
-          acc.totalLent += debt.amount;
-          acc.outstandingBalance += debt.outstandingBalance;
-          return acc;
-        }, { totalLent: 0, outstandingBalance: 0 });
+      const calculatedStats = allDebts.reduce((acc, debt) => {
+        acc.totalLent += debt.amount;
+        acc.outstandingBalance += debt.outstandingBalance;
+        return acc;
+      }, { totalLent: 0, outstandingBalance: 0 });
 
-        setStats({
-          ...calculatedStats,
-          uniqueBorrowers: borrowersSnapshot.length
-        });
-        
-        const delinquentAlerts = allDebts
-          .filter(debt => debt.status === '延滞' || isDelinquent(debt))
-          .map(debt => ({
-              loanId: debt.id,
-              borrowerName: debt.borrowerName,
-              amountOverdue: debt.outstandingBalance,
-              dueDate: debt.dueDate,
-              contactInfo: debt.borrowerId,
-          }));
-        
-        setDelinquentDebts(delinquentAlerts);
-        setIsLoading(false);
-
-      }).catch(error => {
-        console.error("Dashboard data fetching failed:", error);
-        const permissionError = new FirestorePermissionError({
-            path: `debts`,
-            operation: 'list',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-        setIsLoading(false);
+      setStats({
+        ...calculatedStats,
+        uniqueBorrowers: borrowersSnapshot.length
       });
-    };
+      
+      const delinquentAlerts = allDebts
+        .filter(debt => debt.status === '延滞' || isDelinquent(debt))
+        .map(debt => ({
+            loanId: debt.id,
+            borrowerName: debt.borrowerName,
+            amountOverdue: debt.outstandingBalance,
+            dueDate: debt.dueDate,
+            contactInfo: debt.borrowerId,
+        }));
+      
+      setDelinquentDebts(delinquentAlerts);
 
-    fetchAllData();
-  }, [db, user, borrowersSnapshot, borrowersLoading]);
+  }, [borrowersSnapshot, debtsSnapshot, borrowersLoading, debtsLoading]);
 
 
   return (

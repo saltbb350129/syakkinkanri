@@ -22,22 +22,36 @@ service cloud.firestore {
     }
 
     // ------------------------------------------------------------------------
-    // User Data Tree
+    // Borrowers Collection
     // ------------------------------------------------------------------------
-    // All documents under a user's private tree are owned by that user.
-    match /users/{userId}/{document=**} {
-      allow read, write: if isOwner(userId);
+    match /borrowers/{borrowerId} {
+      allow read: if isAdmin() || isEditor();
+      allow create, update, delete: if isAdmin() || isEditor();
     }
     
     // ------------------------------------------------------------------------
-    // Collection Group Queries
+    // Debts Collection & Subcollections
     // ------------------------------------------------------------------------
-    // This rule is necessary to allow collection group queries across all users' debts,
-    // but only if the query itself filters by the current user's ID.
-    // The Firestore index on `userId` ensures this is efficient.
-    match /{path=**}/debts/{debtId} {
-      allow read: if isSignedIn() && request.query.where.size() > 0 && request.query.where[0][0] == 'userId' && request.query.where[0][2] == request.auth.uid;
+    match /debts/{debtId} {
+       allow read: if isAdmin() || isEditor();
+       
+       allow create: if isAdmin()
+        || (isEditor() && !(request.resource.data.keys().hasAny(['loanAgreementUrl'])));
+        
+       allow update: if isAdmin()
+        || (isEditor() && (
+             !(request.resource.data.keys().hasAny(['loanAgreementUrl']))
+             || (request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl)
+           ));
+           
+       allow delete: if isAdmin();
+       
+       // Payment Records Subcollection
+       match /paymentRecords/{paymentRecordId} {
+         allow read, write: if isAdmin() || isEditor();
+       }
     }
+
 
     // ------------------------------------------------------------------------
     // Roles Collections

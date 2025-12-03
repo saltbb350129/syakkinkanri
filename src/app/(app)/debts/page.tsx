@@ -11,7 +11,7 @@ import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCollection, useFirestore, useMemoFirebase, useUser, deleteDocumentNonBlocking } from '@/firebase';
 import type { Debt, Borrower } from '@/lib/types';
-import { collection, doc, getDocs, collectionGroup, query, where } from 'firebase/firestore';
+import { collection, doc, query, where } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
 import {
   AlertDialog,
@@ -40,93 +40,63 @@ type AggregatedDebt = Partial<Debt> & {
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const { user } = useUser();
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
 
-  const borrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+  const debtsQuery = useMemoFirebase(() => db ? collection(db, 'debts') : null, [db]);
+
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
-
-  const [aggregatedDebts, setAggregatedDebts] = useState<AggregatedDebt[]>([]);
-  const [borrowers, setBorrowers] = useState<(Borrower & { id: string; })[]>([]);
-  const [debtsLoading, setDebtsLoading] = useState(true);
-
-  const isLoading = borrowersLoading || debtsLoading;
+  const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
   
-  const fetchAllData = useCallback(() => {
-    if (borrowersLoading || !borrowersSnapshot || !db || !user) {
-        if (!borrowersLoading) {
-            setDebtsLoading(false);
-        }
-        return;
-    }
-    setDebtsLoading(true);
-
-    const borrowersData = borrowersSnapshot.map(docSnap => ({
-        id: docSnap.id,
-        ...docSnap,
-    }));
-    setBorrowers(borrowersData);
-
-    const borrowerMap = new Map(borrowersData.map(b => [b.id, b.name]));
-
-    const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-    
-    getDocs(debtsQuery).then(debtsSnapshot => {
-      const debtsData = debtsSnapshot.docs.map(debtDoc => {
-          const borrowerId = debtDoc.ref.parent.parent!.id;
-          return {
-              ...(debtDoc.data() as Debt),
-              id: debtDoc.id,
-              borrowerId: borrowerId,
-              borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
-          };
-      });
-
-      const borrowersWithDebts = new Set(debtsData.map(d => d.borrowerId));
-      const borrowersWithoutDebts = borrowersData
-          .filter(b => !borrowersWithDebts.has(b.id))
-          .map(b => ({
-              borrowerId: b.id,
-              borrowerName: b.name,
-          }));
-      
-      const allItems = [...debtsData, ...borrowersWithoutDebts];
-      
-      allItems.sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
-      setAggregatedDebts(allItems);
-      setDebtsLoading(false);
-    }).catch(error => {
-      const permissionError = new FirestorePermissionError({
-          path: `debts`,
-          operation: 'list',
-      });
-      errorEmitter.emit('permission-error', permissionError);
-      setDebtsLoading(false);
-    });
-
-  }, [borrowersSnapshot, borrowersLoading, db, user]);
-
-
-  useEffect(() => {
-    fetchAllData();
-  }, [fetchAllData]);
-
-
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
+
+  const isLoading = borrowersLoading || debtsLoading;
+
+  const aggregatedDebts = useMemo(() => {
+    if (isLoading || !borrowersSnapshot) {
+      return [];
+    }
   
-  const handleDelete = useCallback((debt?: AggregatedDebt) => {
-    if (!debt || !debt.id || !debt.borrowerId || !db || !user || !canEdit) return;
+    const borrowerMap = new Map(borrowersSnapshot.map(b => [b.id, b.name]));
+  
+    const debtsData = debtsSnapshot?.map(debtDoc => {
+      return {
+        ...debtDoc,
+        id: debtDoc.id,
+        borrowerName: borrowerMap.get(debtDoc.borrowerId) || '不明な借り手',
+      };
+    }) || [];
+  
+    const borrowersWithDebts = new Set(debtsData.map(d => d.borrowerId));
+    const borrowersWithoutDebts = borrowersSnapshot
+      .filter(b => !borrowersWithDebts.has(b.id))
+      .map(b => ({
+        borrowerId: b.id,
+        borrowerName: b.name,
+      }));
+  
+    const allItems = [...debtsData, ...borrowersWithoutDebts];
+    allItems.sort((a, b) => a.borrowerName.localeCompare(b.borrowerName));
     
-    const debtDoc = doc(db, 'users', user.uid, 'borrowers', debt.borrowerId, 'debts', debt.id);
+    return allItems;
+  }, [borrowersSnapshot, debtsSnapshot, isLoading]);
+
+  const borrowers = useMemo(() => {
+     if (!borrowersSnapshot) return [];
+     return borrowersSnapshot.map(doc => ({ id: doc.id, ...doc }));
+  }, [borrowersSnapshot]);
+
+
+  const handleDelete = useCallback((debt?: AggregatedDebt) => {
+    if (!debt || !debt.id || !debt.borrowerId || !db || !canEdit) return;
+    
+    const debtDoc = doc(db, 'debts', debt.id);
     deleteDocumentNonBlocking(debtDoc);
     
     setDeleteDialogState({ open: false });
-    // Optimistically update UI or wait for listener
-    fetchAllData();
-    
-  }, [db, user, canEdit, fetchAllData]);
+  }, [db, canEdit]);
   
   const openEditDialog = (e: React.MouseEvent, debt: AggregatedDebt) => {
     e.stopPropagation();
@@ -140,10 +110,6 @@ export default function DebtsPage() {
     setDeleteDialogState({ open: true, debt });
   }
   
-  const handleDialogSave = () => {
-    fetchAllData();
-  }
-
   return (
     <>
       <PageHeader
@@ -257,10 +223,7 @@ export default function DebtsPage() {
 
       <DebtForm
         isOpen={dialogState.open}
-        setIsOpen={(open) => {
-            if (!open) handleDialogSave(); // re-fetch on close
-            setDialogState({ ...dialogState, open })
-        }}
+        setIsOpen={(open) => setDialogState({ ...dialogState, open })}
         debt={dialogState.debt}
         borrowers={borrowers}
       />

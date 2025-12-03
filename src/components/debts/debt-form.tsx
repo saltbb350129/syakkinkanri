@@ -164,12 +164,12 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   }, [preview]);
   
   const handleAddNewBorrower = useCallback(async () => {
-    if (!db || !user || !newBorrowerName.trim()) {
+    if (!db || !newBorrowerName.trim()) {
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の名前を入力してください。' });
       return null;
     }
     try {
-      const borrowersColRef = collection(db, 'users', user.uid, 'borrowers');
+      const borrowersColRef = collection(db, 'borrowers');
       const borrowerData = { name: newBorrowerName.trim(), createdAt: serverTimestamp() };
       const newBorrowerRef = await addDocumentNonBlocking(borrowersColRef, borrowerData);
       
@@ -183,11 +183,11 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。' });
       return null;
     }
-  }, [db, user, newBorrowerName, form, toast]);
+  }, [db, newBorrowerName, form, toast]);
 
 
   async function onSubmit(values: DebtFormValues) {
-    if (!db || !user) return;
+    if (!db) return;
     setIsSaving(true);
   
     try {
@@ -218,7 +218,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   
       const debtData: any = {
         ...values,
-        userId: user.uid, // Add userId for collection group queries
+        borrowerId: borrowerId, // Make sure borrowerId is included
         loanAgreementUrl: fileDataUrl,
         issueDate: format(values.issueDate, 'yyyy-MM-dd'),
         dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
@@ -226,8 +226,8 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       };
       
       if (debt?.id) {
-        const debtRef = doc(db, 'users', user.uid, 'borrowers', borrowerId, 'debts', debt.id);
-        const { borrowerId: _, ...updateData } = debtData;
+        const debtRef = doc(db, 'debts', debt.id);
+        const { ...updateData } = debtData;
         updateDocumentNonBlocking(debtRef, updateData);
       } else {
         const newDebtData = {
@@ -236,7 +236,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             outstandingBalance: values.amount + values.fee,
             createdAt: serverTimestamp(),
         }
-        const newDebtRef = collection(db, 'users', user.uid, 'borrowers', borrowerId, 'debts');
+        const newDebtRef = collection(db, 'debts');
         addDocumentNonBlocking(newDebtRef, newDebtData);
       }
   

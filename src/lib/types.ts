@@ -8,7 +8,7 @@ export type Borrower = {
 
 export type Debt = {
   id: string;
-  userId: string; // For collection group queries
+  borrowerId: string;
   amount: number;
   fee: number;
   issueDate: string; 

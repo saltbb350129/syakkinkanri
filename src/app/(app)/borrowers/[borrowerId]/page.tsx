@@ -248,15 +248,11 @@ function RepaymentDialog({
   isOpen,
   onOpenChange,
   debt,
-  userId,
-  borrowerId,
   onSuccessfulSave,
 }: {
   isOpen: boolean;
   onOpenChange: (isOpen: boolean) => void;
   debt?: Debt;
-  userId: string;
-  borrowerId: string;
   onSuccessfulSave: () => void;
 }) {
   const db = useFirestore();
@@ -267,11 +263,11 @@ function RepaymentDialog({
   const canEdit = role === 'admin' || role === 'editor';
   
   useEffect(() => {
-    if (!isOpen || !debt || !db || !userId) return;
+    if (!isOpen || !debt || !db) return;
     
     const fetchAndSetRecords = async () => {
         setIsLoading(true);
-        const recordsRef = collection(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
+        const recordsRef = collection(db, 'debts', debt.id, 'paymentRecords');
         
         getDocs(recordsRef).then(snapshot => {
             const existingRecords = snapshot.docs.map(doc => {
@@ -307,7 +303,7 @@ function RepaymentDialog({
     };
 
     fetchAndSetRecords();
-  }, [isOpen, debt, userId, borrowerId, db]);
+  }, [isOpen, debt, db]);
 
 
   const handlePaidChange = (installmentNumber: number, isPaid: boolean) => {
@@ -331,12 +327,12 @@ function RepaymentDialog({
   };
 
   const handleSave = async () => {
-    if (!debt || !db || !userId || !canEdit) return;
+    if (!debt || !db || !canEdit) return;
     setIsSaving(true);
     
     const batch = writeBatch(db);
-    const recordsRef = collection(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
-    const debtRef = doc(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id);
+    const recordsRef = collection(db, 'debts', debt.id, 'paymentRecords');
+    const debtRef = doc(db, 'debts', debt.id);
 
     try {
         const snapshot = await getDocs(recordsRef);
@@ -353,7 +349,7 @@ function RepaymentDialog({
         
         batch.commit().catch(error => {
             const permissionError = new FirestorePermissionError({
-                path: `users/${userId}/borrowers/${borrowerId}/debts/${debt.id}/paymentRecords`,
+                path: `debts/${debt.id}/paymentRecords`,
                 operation: 'write',
             });
             errorEmitter.emit('permission-error', permissionError);
@@ -396,7 +392,7 @@ function RepaymentDialog({
         onOpenChange(false);
     } catch (error) {
          const permissionError = new FirestorePermissionError({
-            path: `users/${userId}/borrowers/${borrowerId}/debts/${debt.id}/paymentRecords`,
+            path: `debts/${debt.id}/paymentRecords`,
             operation: 'list',
         });
         errorEmitter.emit('permission-error', permissionError);
@@ -494,9 +490,9 @@ export default function BorrowerDetailPage() {
 
 
   // Memoized Firestore references
-  const borrowerDocRef = useMemoFirebase(() => db && user && borrowerId ? doc(db, 'users', user.uid, 'borrowers', borrowerId as string) : null, [db, user, borrowerId]);
-  const debtsQuery = useMemoFirebase(() => db && user && borrowerId ? collection(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts') : null, [db, user, borrowerId, recordsVersion]);
-  const allBorrowersQuery = useMemoFirebase(() => db && user ? collection(db, 'users', user.uid, 'borrowers') : null, [db, user]);
+  const borrowerDocRef = useMemoFirebase(() => db && borrowerId ? doc(db, 'borrowers', borrowerId as string) : null, [db, borrowerId]);
+  const debtsQuery = useMemoFirebase(() => db && borrowerId ? collection(db, 'borrowers', borrowerId as string, 'debts') : null, [db, borrowerId, recordsVersion]);
+  const allBorrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
 
 
   // Firestore data hooks
@@ -549,26 +545,26 @@ export default function BorrowerDetailPage() {
 
 
   const handleDeleteDebt = useCallback((debt?: Debt) => {
-    if (!debt?.id || !borrowerId || !db || !user || !canEdit) return;
+    if (!debt?.id || !borrowerId || !db || !canEdit) return;
     
-    const debtDoc = doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debt.id);
+    const debtDoc = doc(db, 'borrowers', borrowerId as string, 'debts', debt.id);
     deleteDocumentNonBlocking(debtDoc);
     
     setDeleteDebtDialogState({ open: false });
-  }, [db, user, borrowerId, canEdit]);
+  }, [db, borrowerId, canEdit]);
   
   const handleDeleteBorrower = useCallback(async () => {
-    if (!borrowerId || !db || !user || !canEdit) return;
+    if (!borrowerId || !db || !canEdit) return;
   
     const batch = writeBatch(db);
   
     try {
         if (debtsSnapshot) {
             for (const debtDoc of debtsSnapshot) {
-                const paymentRecordsRef = collection(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
+                const paymentRecordsRef = collection(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id, 'paymentRecords');
                 const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
                 paymentRecordsSnapshot.docs.forEach(prDoc => batch.delete(prDoc.ref));
-                batch.delete(doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
+                batch.delete(doc(db, 'borrowers', borrowerId as string, 'debts', debtDoc.id));
             }
         }
     
@@ -578,7 +574,7 @@ export default function BorrowerDetailPage() {
     
         batch.commit().catch(error => {
             const permissionError = new FirestorePermissionError({
-                path: `users/${user.uid}/borrowers/${borrowerId} and its subcollections`,
+                path: `borrowers/${borrowerId} and its subcollections`,
                 operation: 'delete',
             });
             errorEmitter.emit('permission-error', permissionError);
@@ -589,12 +585,12 @@ export default function BorrowerDetailPage() {
 
     } catch (error) {
         const permissionError = new FirestorePermissionError({
-            path: `subcollections under users/${user.uid}/borrowers/${borrowerId}`,
+            path: `subcollections under borrowers/${borrowerId}`,
             operation: 'list',
         });
         errorEmitter.emit('permission-error', permissionError);
     }
-  }, [db, user, borrowerId, borrowerDocRef, debtsSnapshot, router, canEdit]);
+  }, [db, borrowerId, borrowerDocRef, debtsSnapshot, router, canEdit]);
 
   const openEditDialog = (debt: Debt) => {
     if (!canEdit) return;
@@ -752,8 +748,6 @@ export default function BorrowerDetailPage() {
         isOpen={repaymentDialogState.open}
         onOpenChange={(open) => setRepaymentDialogState({ ...repaymentDialogState, open })}
         debt={repaymentDialogState.debt}
-        userId={user!.uid}
-        borrowerId={borrowerId as string}
         onSuccessfulSave={handleRepaymentsSave}
       />
       
