@@ -29,36 +29,15 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
-    // Rules for the borrowers collection
-    match /borrowers {
-      // Admins and Editors can list all borrowers
-      allow list: if isPrivilegedUser();
-    }
-
-    // Rules for individual borrower documents and their subcollections
-    match /borrowers/{borrowerId} {
-      // Admins and Editors can read and create individual borrowers
-      allow read, create: if isPrivilegedUser();
-      
-      // Admins and Editors can delete borrowers
-      allow delete: if isPrivilegedUser();
-
-      // For updates, any privileged user is allowed as there are no image fields here.
-      allow update: if isPrivilegedUser();
-
-      // Subcollection: debts
-      match /debts/{debtId} {
-        allow read, list, create, delete: if isPrivilegedUser();
+    // Rules for the borrowers collection and all subcollections.
+    // This single rule block covers everything.
+    match /borrowers/{borrowerId=**} {
+        // Admins can do anything.
+        allow read, write: if isAdmin();
         
-        // Admins can update anything.
-        // Editors can update a debt ONLY IF the loanAgreementUrl is NOT being changed.
-        allow update: if isAdmin() || (isEditor() && request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl);
-        
-        // Subcollection: paymentRecords
-        match /paymentRecords/{recordId} {
-           allow read, list, create, update, delete: if isPrivilegedUser();
-        }
-      }
+        // Editors can read and create, but updates have restrictions.
+        allow read, create, delete: if isEditor();
+        allow update: if isEditor() && request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl;
     }
   }
 }
