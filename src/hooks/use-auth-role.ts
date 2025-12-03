@@ -14,14 +14,15 @@ export function useAuthRole() {
       return; // Wait until user object is available
     }
 
-    if (!user) {
+    if (!user || !user.email) {
       setRole(null);
       return;
     }
 
-    if (user.email === 'admin@example.com') {
+    const username = user.email.split('@')[0];
+    if (username === 'admin') {
       setRole('admin');
-    } else if (user.email === 'editor@example.com') {
+    } else if (username === 'editor') {
       setRole('editor');
     } else {
       setRole(null);
