@@ -180,6 +180,9 @@ const SidebarMobile = ({ children, side, className, ...props }: {
         }
         side={side}
       >
+        <SheetHeader className="p-2 border-b border-sidebar-border">
+            <SheetTitle className="sr-only">ナビゲーション</SheetTitle>
+        </SheetHeader>
         {children}
       </SheetContent>
     </Sheet>
