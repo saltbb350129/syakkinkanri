@@ -27,6 +27,8 @@ import { buttonVariants } from '@/components/ui/button';
 import Link from 'next/link';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthRole } from '@/hooks/use-auth-role';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 
 type AggregatedDebt = Partial<Debt> & {
@@ -51,7 +53,7 @@ export default function DebtsPage() {
 
   const isLoading = borrowersLoading || debtsLoading;
   
-  const fetchAllData = useCallback(async () => {
+  const fetchAllData = useCallback(() => {
     if (borrowersLoading || !borrowersSnapshot || !db || !user) {
         if (!borrowersLoading) {
             setDebtsLoading(false);
@@ -69,30 +71,40 @@ export default function DebtsPage() {
     const borrowerMap = new Map(borrowersData.map(b => [b.id, b.name]));
 
     const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-    const debtsSnapshot = await getDocs(debtsQuery);
-    const debtsData = debtsSnapshot.docs.map(debtDoc => {
-        const borrowerId = debtDoc.ref.parent.parent!.id;
-        return {
-            ...(debtDoc.data() as Debt),
-            id: debtDoc.id,
-            borrowerId: borrowerId,
-            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
-        };
-    });
+    
+    getDocs(debtsQuery).then(debtsSnapshot => {
+      const debtsData = debtsSnapshot.docs.map(debtDoc => {
+          const borrowerId = debtDoc.ref.parent.parent!.id;
+          return {
+              ...(debtDoc.data() as Debt),
+              id: debtDoc.id,
+              borrowerId: borrowerId,
+              borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
+          };
+      });
 
-    const borrowersWithDebts = new Set(debtsData.map(d => d.borrowerId));
-    const borrowersWithoutDebts = borrowersData
-        .filter(b => !borrowersWithDebts.has(b.id))
-        .map(b => ({
-            borrowerId: b.id,
-            borrowerName: b.name,
-        }));
-    
-    const allItems = [...debtsData, ...borrowersWithoutDebts];
-    
-    allItems.sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
-    setAggregatedDebts(allItems);
-    setDebtsLoading(false);
+      const borrowersWithDebts = new Set(debtsData.map(d => d.borrowerId));
+      const borrowersWithoutDebts = borrowersData
+          .filter(b => !borrowersWithDebts.has(b.id))
+          .map(b => ({
+              borrowerId: b.id,
+              borrowerName: b.name,
+          }));
+      
+      const allItems = [...debtsData, ...borrowersWithoutDebts];
+      
+      allItems.sort((a,b) => a.borrowerName.localeCompare(b.borrowerName));
+      setAggregatedDebts(allItems);
+      setDebtsLoading(false);
+    }).catch(error => {
+      console.error("Debts page fetching failed:", error);
+      const permissionError = new FirestorePermissionError({
+          path: `debts`,
+          operation: 'list',
+      });
+      errorEmitter.emit('permission-error', permissionError);
+      setDebtsLoading(false);
+    });
 
   }, [borrowersSnapshot, borrowersLoading, db, user]);
 

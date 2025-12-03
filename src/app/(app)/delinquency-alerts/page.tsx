@@ -12,6 +12,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Skeleton } from '@/components/ui/skeleton';
 import Link from 'next/link';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 export default function DelinquencyAlertsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -31,31 +33,40 @@ export default function DelinquencyAlertsPage() {
       return;
     }
 
-    const fetchDelinquentDebts = async () => {
+    const fetchDelinquentDebts = () => {
       setIsLoading(true);
       const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
       
       const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-      const debtsSnapshot = await getDocs(debtsQuery);
       
-      const alerts: DelinquencyAlert[] = [];
-      debtsSnapshot.forEach(debtDoc => {
-        const debtData = { id: debtDoc.id, ...debtDoc.data() } as Debt;
-        const borrowerId = debtDoc.ref.parent.parent!.id;
+      getDocs(debtsQuery).then(debtsSnapshot => {
+        const alerts: DelinquencyAlert[] = [];
+        debtsSnapshot.forEach(debtDoc => {
+          const debtData = { id: debtDoc.id, ...debtDoc.data() } as Debt;
+          const borrowerId = debtDoc.ref.parent.parent!.id;
 
-        if (debtData.status !== '完済' && isDelinquent(debtData)) {
-          alerts.push({
-            loanId: debtData.id,
-            borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
-            amountOverdue: debtData.outstandingBalance,
-            dueDate: debtData.dueDate,
-            contactInfo: borrowerId,
-          });
-        }
+          if (debtData.status !== '完済' && isDelinquent(debtData)) {
+            alerts.push({
+              loanId: debtData.id,
+              borrowerName: borrowerMap.get(borrowerId) || '不明な借り手',
+              amountOverdue: debtData.outstandingBalance,
+              dueDate: debtData.dueDate,
+              contactInfo: borrowerId,
+            });
+          }
+        });
+
+        setDelinquentDebts(alerts);
+        setIsLoading(false);
+      }).catch(error => {
+        console.error("Delinquency alerts fetching failed:", error);
+        const permissionError = new FirestorePermissionError({
+            path: `debts`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        setIsLoading(false);
       });
-
-      setDelinquentDebts(alerts);
-      setIsLoading(false);
     };
 
     fetchDelinquentDebts();

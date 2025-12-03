@@ -1,4 +1,3 @@
-
 'use client';
 
 import { PageHeader } from '@/components/shared/page-header';
@@ -11,6 +10,8 @@ import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 import { Skeleton } from '@/components/ui/skeleton';
 import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 export default function DashboardPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -36,44 +37,53 @@ export default function DashboardPage() {
       const borrowerMap = new Map(borrowersSnapshot.map(doc => [doc.id, doc.name]));
       
       const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-      const debtsSnapshot = await getDocs(debtsQuery);
       
-      const allDebts = debtsSnapshot.docs.map(doc => {
-          const data = doc.data() as Debt;
-          const borrowerId = doc.ref.parent.parent!.id;
-          return {
-            ...data,
-            id: doc.id,
-            borrowerId: borrowerId,
-            borrowerName: borrowerMap.get(borrowerId) || '不明',
+      getDocs(debtsQuery).then(debtsSnapshot => {
+        const allDebts = debtsSnapshot.docs.map(doc => {
+            const data = doc.data() as Debt;
+            const borrowerId = doc.ref.parent.parent!.id;
+            return {
+              ...data,
+              id: doc.id,
+              borrowerId: borrowerId,
+              borrowerName: borrowerMap.get(borrowerId) || '不明',
+            }
           }
-        }
-      );
+        );
 
-      const calculatedStats = allDebts.reduce((acc, debt) => {
-        acc.totalLent += debt.amount;
-        acc.outstandingBalance += debt.outstandingBalance;
-        return acc;
-      }, { totalLent: 0, outstandingBalance: 0 });
+        const calculatedStats = allDebts.reduce((acc, debt) => {
+          acc.totalLent += debt.amount;
+          acc.outstandingBalance += debt.outstandingBalance;
+          return acc;
+        }, { totalLent: 0, outstandingBalance: 0 });
 
-      setStats({
-        ...calculatedStats,
-        uniqueBorrowers: borrowersSnapshot.length
+        setStats({
+          ...calculatedStats,
+          uniqueBorrowers: borrowersSnapshot.length
+        });
+        
+        const delinquentAlerts = allDebts
+          .filter(debt => debt.status === '延滞' || isDelinquent(debt))
+          .map(debt => ({
+              loanId: debt.id,
+              borrowerName: debt.borrowerName,
+              amountOverdue: debt.outstandingBalance,
+              dueDate: debt.dueDate,
+              contactInfo: debt.borrowerId,
+          }));
+        
+        setDelinquentDebts(delinquentAlerts);
+        setIsLoading(false);
+
+      }).catch(error => {
+        console.error("Dashboard data fetching failed:", error);
+        const permissionError = new FirestorePermissionError({
+            path: `debts`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
+        setIsLoading(false);
       });
-      
-      const delinquentAlerts = allDebts
-        .filter(debt => debt.status === '延滞' || isDelinquent(debt))
-        .map(debt => ({
-            loanId: debt.id,
-            borrowerName: debt.borrowerName,
-            amountOverdue: debt.outstandingBalance,
-            dueDate: debt.dueDate,
-            contactInfo: debt.borrowerId,
-        }));
-      
-      setDelinquentDebts(delinquentAlerts);
-
-      setIsLoading(false);
     };
 
     fetchAllData();

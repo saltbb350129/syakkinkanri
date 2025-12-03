@@ -31,6 +31,8 @@ import { collection, getDocs, collectionGroup, query, where } from 'firebase/fir
 import type { Borrower, Debt } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 const NeonBadge = ({ count }: { count: number }) => (
   <div
@@ -78,18 +80,26 @@ export function AppSidebar() {
         return;
     };
 
-    const fetchDelinquentCount = async () => {
+    const fetchDelinquentCount = () => {
       const debtsQuery = query(collectionGroup(db, 'debts'), where('userId', '==', user.uid));
-      const debtsSnapshot = await getDocs(debtsQuery);
       
-      let count = 0;
-      debtsSnapshot.forEach(debtDoc => {
-        const debtData = debtDoc.data() as Debt;
-        if (debtData.status !== '完済' && isDelinquent(debtData)) {
-          count++;
-        }
+      getDocs(debtsQuery).then(debtsSnapshot => {
+        let count = 0;
+        debtsSnapshot.forEach(debtDoc => {
+          const debtData = debtDoc.data() as Debt;
+          if (debtData.status !== '完済' && isDelinquent(debtData)) {
+            count++;
+          }
+        });
+        setDelinquentCount(count);
+      }).catch(error => {
+        console.error("Sidebar delinquent count fetching failed:", error);
+        const permissionError = new FirestorePermissionError({
+            path: `debts`,
+            operation: 'list',
+        });
+        errorEmitter.emit('permission-error', permissionError);
       });
-      setDelinquentCount(count);
     };
 
     fetchDelinquentCount();
