@@ -29,6 +29,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { useAuthRole } from '@/hooks/use-auth-role';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
+import { useRouter } from 'next/navigation';
 
 
 type AggregatedDebt = Partial<Debt> & {
@@ -42,6 +43,7 @@ export default function DebtsPage() {
   const db = useFirestore();
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
+  const router = useRouter();
 
   const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
   const debtsQuery = useMemoFirebase(() => db ? collection(db, 'debts') : null, [db]);
@@ -110,6 +112,10 @@ export default function DebtsPage() {
     setDeleteDialogState({ open: true, debt });
   }
   
+  const handleRowClick = (borrowerId: string) => {
+    router.push(`/borrowers/${borrowerId}`);
+  };
+
   return (
     <>
       <PageHeader
@@ -157,62 +163,55 @@ export default function DebtsPage() {
                 </TableRow>
               ) : (
                 aggregatedDebts.map((item, index) => (
-                    <TableRow key={`${item.borrowerId}-${item.id || index}`} className="cursor-pointer hover:bg-muted/50">
-                    <TableCell className="font-medium">
-                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
-                            {item.borrowerName}
-                        </Link>
-                    </TableCell>
-                    <TableCell>
-                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
-                            {item.status ? (
-                                <Badge 
-                                variant={item.status === '延滞' ? 'destructive' : item.status === '完済' ? 'default' : 'secondary'}
-                                >
-                                {item.status}
-                                </Badge>
-                            ) : '-'}
-                        </Link>
-                    </TableCell>
-                    <TableCell>
-                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
-                            {item.amount != null ? currencyFormatter.format(item.amount) : '-'}
-                        </Link>
-                    </TableCell>
-                    <TableCell>
-                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
-                             {item.outstandingBalance != null ? currencyFormatter.format(item.outstandingBalance) : '-'}
-                        </Link>
-                    </TableCell>
-                    <TableCell>
-                        <Link href={`/borrowers/${item.borrowerId}`} className="block w-full h-full">
-                            {item.dueDate || '-'}
-                        </Link>
-                    </TableCell>
-                    {canEdit && (
+                    <TableRow 
+                      key={`${item.borrowerId}-${item.id || index}`} 
+                      className="cursor-pointer hover:bg-muted/50"
+                      onClick={() => handleRowClick(item.borrowerId)}
+                    >
+                      <TableCell className="font-medium">
+                        {item.borrowerName}
+                      </TableCell>
+                      <TableCell>
+                        {item.status ? (
+                          <Badge 
+                            variant={item.status === '延滞' ? 'destructive' : item.status === '完済' ? 'default' : 'secondary'}
+                          >
+                            {item.status}
+                          </Badge>
+                        ) : '-'}
+                      </TableCell>
+                      <TableCell>
+                        {item.amount != null ? currencyFormatter.format(item.amount) : '-'}
+                      </TableCell>
+                      <TableCell>
+                        {item.outstandingBalance != null ? currencyFormatter.format(item.outstandingBalance) : '-'}
+                      </TableCell>
+                      <TableCell>
+                        {item.dueDate || '-'}
+                      </TableCell>
+                      {canEdit && (
                         <TableCell className="text-right">
-                        {/* 借金IDが存在する場合（つまり、実際の借金データである場合）のみメニューを表示 */}
-                        {item.id && (
+                          {item.id && (
                             <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
+                              <DropdownMenuTrigger asChild>
                                 <Button variant="ghost" className="h-8 w-8 p-0" onClick={(e) => e.stopPropagation()}>
-                                <span className="sr-only">メニューを開く</span>
-                                <MoreHorizontal className="h-4 w-4" />
+                                  <span className="sr-only">メニューを開く</span>
+                                  <MoreHorizontal className="h-4 w-4" />
                                 </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
+                              </DropdownMenuTrigger>
+                              <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={(e) => openEditDialog(e, item)}>編集</DropdownMenuItem>
                                 <DropdownMenuItem 
-                                className="text-destructive"
-                                onClick={(e) => openDeleteDialog(e, item)}
+                                  className="text-destructive"
+                                  onClick={(e) => openDeleteDialog(e, item)}
                                 >
-                                削除
+                                  削除
                                 </DropdownMenuItem>
-                            </DropdownMenuContent>
+                              </DropdownMenuContent>
                             </DropdownMenu>
-                        )}
+                          )}
                         </TableCell>
-                    )}
+                      )}
                     </TableRow>
                 ))
               )}
