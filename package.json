@@ -9,7 +9,7 @@
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "deploy": "firebase apphosting:backends:deploy --project w-yachin-kanban"
+    "deploy": "firebase deploy"
   },
   "dependencies": {
     "@genkit-ai/google-genai": "^1.20.0",
