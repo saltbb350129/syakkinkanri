@@ -101,7 +101,7 @@
           "description": "Unique identifier for the Repayment entity."
         },
         "loanId": {
-          "type": "string",
+          "type": "string",_
           "description": "Reference to Loan. (Relationship: Loan 1:N Repayment)"
         },
         "repaymentDate": {
@@ -204,121 +204,63 @@
       "anonymous"
     ]
   },
-  "firestore": {
-    "structure": [
-      {
-        "path": "/users/{userId}/borrowers/{borrowerId}",
-        "definition": {
-          "entityName": "Borrower",
-          "schema": {
-            "$ref": "#/backend/entities/Borrower"
-          },
-          "description": "Stores borrower information. Path-based ownership. All documents here are owned by {userId}.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The ID of the user who owns the borrower data."
-            },
-            {
-              "name": "borrowerId",
-              "description": "The unique ID of the borrower."
-            }
-          ]
-        }
+  "firestore": [
+    {
+      "path": "/users/{userId}/borrowers/{borrowerId}",
+      "schema": {
+        "$ref": "#/entities/Borrower"
       },
-      {
-        "path": "/users/{userId}/borrowers/{borrowerId}/loans/{loanId}",
-        "definition": {
-          "entityName": "Loan",
-          "schema": {
-            "$ref": "#/backend/entities/Loan"
-          },
-          "description": "Stores loan information for each borrower. Path-based ownership. All documents here are owned by {userId}.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The ID of the user who owns the borrower data."
-            },
-            {
-              "name": "borrowerId",
-              "description": "The unique ID of the borrower."
-            },
-            {
-              "name": "loanId",
-              "description": "The unique ID of the loan."
-            }
-          ]
-        }
+      "description": "Stores borrower information. Path-based ownership. All documents here are owned by {userId}."
+    },
+    {
+      "path": "/users/{userId}/borrowers/{borrowerId}/loans/{loanId}",
+      "schema": {
+        "$ref": "#/entities/Loan"
       },
-      {
-        "path": "/users/{userId}/borrowers/{borrowerId}/loans/{loanId}/repayments/{repaymentId}",
-        "definition": {
-          "entityName": "Repayment",
-          "schema": {
-            "$ref": "#/backend/entities/Repayment"
-          },
-          "description": "Stores repayment information for each loan. Path-based ownership. All documents here are owned by {userId}.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The ID of the user who owns the borrower data."
-            },
-            {
-              "name": "borrowerId",
-              "description": "The unique ID of the borrower."
-            },
-            {
-              "name": "loanId",
-              "description": "The unique ID of the loan."
-            },
-            {
-              "name": "repaymentId",
-              "description": "The unique ID of the repayment."
-            }
-          ]
-        }
+      "description": "Stores loan information for each borrower. Path-based ownership. All documents here are owned by {userId}."
+    },
+    {
+      "path": "/users/{userId}/borrowers/{borrowerId}/loans/{loanId}/repayments/{repaymentId}",
+      "schema": {
+        "$ref": "#/entities/Repayment"
       },
-      {
-        "path": "/fees/{feeId}",
-        "definition": {
-          "entityName": "Fee",
-          "schema": {
-            "$ref": "#/backend/entities/Fee"
-          },
-          "description": "Stores fee information. Fees are global and can be read by all users.",
-          "params": [
-            {
-              "name": "feeId",
-              "description": "The unique ID of the fee."
-            }
-          ]
-        }
+      "description": "Stores repayment information for each loan. Path-based ownership. All documents here are owned by {userId}."
+    },
+    {
+      "path": "/fees/{feeId}",
+      "schema": {
+        "$ref": "#/entities/Fee"
       },
-      {
-        "path": "/users/{userId}/borrowers/{borrowerId}/documents/{documentId}",
-        "definition": {
-          "entityName": "Document",
-          "schema": {
-            "$ref": "#/backend/entities/Document"
-          },
-          "description": "Stores document information for each borrower. Path-based ownership. All documents here are owned by {userId}.",
-          "params": [
-            {
-              "name": "userId",
-              "description": "The ID of the user who owns the borrower data."
+      "description": "Stores fee information. Fees are global and can be read by all users."
+    },
+    {
+      "path": "/users/{userId}/borrowers/{borrowerId}/documents/{documentId}",
+      "schema": {
+        "$ref": "#/entities/Document"
+      },
+      "description": "Stores document information for each borrower. Path-based ownership. All documents here are owned by {userId}."
+    },
+    {
+        "path": "/roles_admin/{userId}",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "role": {"type": "string", "enum": ["admin"]}
             },
-            {
-              "name": "borrowerId",
-              "description": "The unique ID of the borrower."
+            "required": ["role"]
+        },
+        "description": "Maps UIDs to the admin role. Only admins can read/write here."
+    },
+    {
+        "path": "/roles_editor/{userId}",
+        "schema": {
+            "type": "object",
+            "properties": {
+                "role": {"type": "string", "enum": ["editor"]}
             },
-            {
-              "name": "documentId",
-              "description": "The unique ID of the document."
-            }
-          ]
-        }
-      }
-    ],
-    "reasoning": "The Firestore data structure is designed to manage borrower, loan, repayment, fee, and document information for the KashiKanri application. The structure prioritizes authorization independence, clarity, and scalability. It leverages path-based ownership for user-related data and incorporates membership maps for collaborative data access where necessary.\n\nAuthorization Independence:\n\n*   Path-based ownership for borrowers (/users/{userId}/borrowers/{borrowerId}) ensures that access to borrower data is directly tied to the user's ID. All data relevant to the user is under their path.\n*   Loans, Repayments, and Documents are also stored under the borrower's path to ensure clear ownership and simplified security rules based on the requesting user.\n*   Global Fees are stored in the `/fees` collection.\n\nQAPs (Rules are not Filters):\n\n*   The structure facilitates secure list operations by segregating data based on ownership. Listing operations within the `/users/{userId}/borrowers/{borrowerId}/loans` collection, for example, can be securely performed because the path inherently limits the scope to the authenticated user's data. Fees are global, therefore, can be read by everyone.\n\nInvariants:\n\n*   The structure supports the integrity of ownership, timestamps, and denormalized data. The borrowerId field in Loan and Document collections ensures that each Loan and Document is associated with the correct borrower."
-  }
+            "required": ["role"]
+        },
+        "description": "Maps UIDs to the editor role. Only admins can read/write here."
+    }
+  ]
 }
