@@ -38,6 +38,40 @@ type AggregatedDebt = Partial<Debt> & {
     borrowerId: string;
 };
 
+const StatusBadge = ({ status }: { status: Debt['status'] | undefined }) => {
+  if (!status) return <span>-</span>;
+  
+  if (status === '延滞') {
+    return (
+      <Badge
+        style={{
+          backgroundColor: '#FF1493',
+          color: 'white',
+          boxShadow: '0 0 5px #FF1493, 0 0 8px #FF1493',
+          border: '1px solid #FF1493'
+        }}
+      >
+        {status}
+      </Badge>
+    );
+  }
+  if (status === '完済') {
+    return (
+      <Badge
+       style={{
+          background: 'linear-gradient(to bottom right, #FFD700, #F0E68C)',
+          color: '#3A3A3A',
+          border: '1px solid #DAA520'
+        }}
+      >
+        {status}
+      </Badge>
+    );
+  }
+  return <Badge variant="secondary">{status}</Badge>;
+};
+
+
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
@@ -170,13 +204,7 @@ export default function DebtsPage() {
                       </TableCell>
                       <TableCell>
                         <Link href={`/borrowers/${item.borrowerId}`} className="block">
-                          {item.status ? (
-                            <Badge 
-                              variant={item.status === '延滞' ? 'destructive' : item.status === '完済' ? 'default' : 'secondary'}
-                            >
-                              {item.status}
-                            </Badge>
-                          ) : '-'}
+                           <StatusBadge status={item.status as Debt['status'] | undefined} />
                         </Link>
                       </TableCell>
                       <TableCell>

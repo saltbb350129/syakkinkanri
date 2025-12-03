@@ -49,6 +49,38 @@ import { FirestorePermissionError } from '@/firebase/errors';
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
 
+const StatusBadge = ({ status }: { status: Debt['status'] }) => {
+  if (status === '延滞') {
+    return (
+      <Badge
+        style={{
+          backgroundColor: '#FF1493',
+          color: 'white',
+          boxShadow: '0 0 5px #FF1493, 0 0 8px #FF1493',
+          border: '1px solid #FF1493'
+        }}
+      >
+        {status}
+      </Badge>
+    );
+  }
+  if (status === '完済') {
+    return (
+      <Badge
+       style={{
+          background: 'linear-gradient(to bottom right, #FFD700, #F0E68C)',
+          color: '#3A3A3A',
+          border: '1px solid #DAA520'
+        }}
+      >
+        {status}
+      </Badge>
+    );
+  }
+  return <Badge variant="secondary">{status}</Badge>;
+};
+
+
 const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, onImageClick, canEdit }: { debts: Debt[], onEdit: (debt: Debt) => void, onDelete: (debt: Debt) => void, onOpenRepayments: (debt: Debt) => void, onImageClick: (url: string) => void, canEdit: boolean }) => (
     <Card className="mt-8">
     <CardContent className="pt-6">
@@ -71,9 +103,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCl
             debts.map((debt) => (
               <TableRow key={debt.id}>
                 <TableCell>
-                  <Badge variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}>
-                    {debt.status}
-                  </Badge>
+                  <StatusBadge status={debt.status} />
                 </TableCell>
                 <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
                 <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
@@ -143,9 +173,7 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCli
                     <CardHeader>
                         <div className="flex justify-between items-start">
                             <div>
-                                <Badge variant={debt.status === '延滞' ? 'destructive' : debt.status === '完済' ? 'default' : 'secondary'}>
-                                    {debt.status}
-                                </Badge>
+                                <StatusBadge status={debt.status} />
                                 <CardTitle className="mt-2">{currencyFormatter.format(debt.amount)}</CardTitle>
                                 <CardDescription>
                                     <span className="text-destructive font-medium">{currencyFormatter.format(debt.outstandingBalance)}</span>
