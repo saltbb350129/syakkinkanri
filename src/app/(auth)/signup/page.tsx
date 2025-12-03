@@ -10,6 +10,8 @@ import { createUserWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { doc, setDoc } from 'firebase/firestore';
+import { errorEmitter } from '@/firebase/error-emitter';
+import { FirestorePermissionError } from '@/firebase/errors';
 
 export default function SignupPage() {
   const [id, setId] = useState('');
@@ -42,27 +44,35 @@ export default function SignupPage() {
       const user = userCredential.user;
 
       // Add role to Firestore
-      try {
-        const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
-        const roleDocRef = doc(db, roleCollection, user.uid);
-        await setDoc(roleDocRef, { role: id });
-        
-        // After successful role creation, redirect to dashboard
-        router.push('/dashboard');
+      const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
+      const roleDocRef = doc(db, roleCollection, user.uid);
+      const roleData = { role: id };
 
-      } catch (firestoreError) {
-          console.error("Error setting user role in Firestore:", firestoreError);
-          setError('ユーザーロールの設定に失敗しました。管理者に連絡してください。');
-          // IMPORTANT: Delete the created user if role setting fails to prevent inconsistent state
-          if (user) {
-            await deleteUser(user);
-          }
-          return; // Stop execution
-      }
+      setDoc(roleDocRef, roleData)
+        .then(() => {
+            // After successful role creation, redirect to dashboard
+            router.push('/dashboard');
+        })
+        .catch(async (firestoreError) => {
+            // Firestore write failed, emit contextual error
+            const permissionError = new FirestorePermissionError({
+                path: roleDocRef.path,
+                operation: 'create',
+                requestResourceData: roleData,
+            });
+            errorEmitter.emit('permission-error', permissionError);
+
+            // IMPORTANT: Delete the created user if role setting fails to prevent inconsistent state
+            if (user) {
+                await deleteUser(user);
+            }
+        });
 
     } catch (err: any) {
        if (err.code === 'auth/email-already-in-use') {
         setError('このIDは既に使用されています。');
+      } else if (err.code === 'auth/configuration-not-found') {
+        setError('Firebase Authenticationでメール/パスワード認証が有効になっていません。Firebaseコンソールで設定を確認してください。');
       } else {
         console.error("Signup Error:", err);
         setError('サインアップ中にエラーが発生しました。');
