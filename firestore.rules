@@ -60,7 +60,7 @@ service cloud.firestore {
              || (request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl)
            ));
            
-       allow delete: if isAdmin();
+       allow delete: if isAdmin() || isEditor();
        
        // Payment Records Subcollection
        match /paymentRecords/{paymentRecordId} {
