@@ -4,16 +4,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper functions to check user roles
+    // Helper functions to check user roles based on email
     function isAdmin() {
-      return exists(/databases/$(database)/documents/roles_admin/$(request.auth.uid));
+      return request.auth.token.email == 'admin@example.com';
     }
 
     function isEditor() {
-      return exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
+      return request.auth.token.email == 'editor@example.com';
+    }
+    
+    function isPrivilegedUser() {
+      return isAdmin() || isEditor();
     }
 
     // Rules for role documents. Only allow creation.
+    // This allows users to sign up and get their role assigned.
     match /roles_admin/{userId} {
       allow create: if request.auth.uid == userId;
       allow read, update, delete: if false;
@@ -27,20 +32,23 @@ service cloud.firestore {
     // Rules for the borrowers collection
     match /borrowers {
       // Admins and Editors can list all borrowers
-      allow list: if isAdmin() || isEditor();
+      allow list: if isPrivilegedUser();
     }
 
     // Rules for individual borrower documents and their subcollections
     match /borrowers/{borrowerId} {
-      // Admins and Editors can read, create, and delete individual borrowers
-      allow read, create, delete: if isAdmin() || isEditor();
+      // Admins and Editors can read and create individual borrowers
+      allow read, create: if isPrivilegedUser();
+      
+      // Admins and Editors can delete borrowers
+      allow delete: if isPrivilegedUser();
 
       // For updates, any privileged user is allowed as there are no image fields here.
-      allow update: if isAdmin() || isEditor();
+      allow update: if isPrivilegedUser();
 
       // Subcollection: debts
       match /debts/{debtId} {
-        allow read, list, create, delete: if isAdmin() || isEditor();
+        allow read, list, create, delete: if isPrivilegedUser();
         
         // Admins can update anything.
         // Editors can update a debt ONLY IF the loanAgreementUrl is NOT being changed.
@@ -48,7 +56,7 @@ service cloud.firestore {
         
         // Subcollection: paymentRecords
         match /paymentRecords/{recordId} {
-           allow read, list, create, update, delete: if isAdmin() || isEditor();
+           allow read, list, create, update, delete: if isPrivilegedUser();
         }
       }
     }
