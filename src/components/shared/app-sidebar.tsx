@@ -1,4 +1,3 @@
-
 'use client';
 
 import {
@@ -58,7 +57,16 @@ export function AppSidebar() {
   const { setOpenMobile } = useSidebar(); 
 
   const debtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), where('status', '!=', '完済')) : null, [db]);
+  const borrowersQuery = useMemoFirebase(() => db ? collection(db, 'borrowers') : null, [db]);
+
   const { data: debtsSnapshot } = useCollection<Debt>(debtsQuery);
+  const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
+
+  const borrowers = useMemo(() => {
+    if (!borrowersSnapshot) return [];
+    return borrowersSnapshot.map(doc => ({ id: doc.id, ...doc }));
+  }, [borrowersSnapshot]);
+
 
   const delinquentCount = useMemo(() => {
     if (!debtsSnapshot) return 0;
@@ -103,6 +111,37 @@ export function AppSidebar() {
             </SidebarMenuItem>
           ))}
         </SidebarMenu>
+        <SidebarSeparator />
+         <SidebarGroup>
+          <SidebarGroupLabel className="flex items-center">
+            <Users className="mr-2" />
+            <span>借り手</span>
+          </SidebarGroupLabel>
+            {borrowersLoading ? (
+                <div className="p-2 space-y-1">
+                    <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
+                    <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
+                    <div className="h-7 w-full animate-pulse rounded-md bg-muted/50"></div>
+                </div>
+            ) : (
+                <SidebarMenu>
+                    {borrowers.map((borrower) => (
+                        <SidebarMenuItem key={borrower.id}>
+                            <SidebarMenuButton
+                                asChild
+                                isActive={pathname === `/borrowers/${borrower.id}`}
+                                tooltip={{children: borrower.name}}
+                                className={pathname === `/borrowers/${borrower.id}` ? 'btn-gradient' : ''}
+                            >
+                                <Link href={`/borrowers/${borrower.id}`} onClick={handleLinkClick}>
+                                <span>{borrower.name}</span>
+                                </Link>
+                            </SidebarMenuButton>
+                        </SidebarMenuItem>
+                    ))}
+                </SidebarMenu>
+            )}
+        </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="items-center">
         <Button onClick={handleLogout} variant="ghost" className="w-full justify-start group-data-[collapsible=icon]:justify-center">
