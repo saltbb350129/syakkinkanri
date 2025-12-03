@@ -157,6 +157,37 @@ const SidebarProvider = React.forwardRef<
 )
 SidebarProvider.displayName = "SidebarProvider"
 
+
+const SidebarMobile = ({ children, side, className, ...props }: {
+    children: React.ReactNode;
+    side: "left" | "right";
+    className?: string;
+}) => {
+  const { openMobile, setOpenMobile } = useSidebar();
+  return (
+    <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
+      <SheetContent
+        data-sidebar="sidebar"
+        data-mobile="true"
+        className={cn(
+            "flex w-[var(--sidebar-width-mobile)] flex-col bg-sidebar p-0 text-sidebar-foreground",
+            className
+        )}
+        style={
+          {
+            "--sidebar-width-mobile": SIDEBAR_WIDTH_MOBILE,
+          } as React.CSSProperties
+        }
+        side={side}
+      >
+        {children}
+      </SheetContent>
+    </Sheet>
+  );
+};
+SidebarMobile.displayName = "SidebarMobile";
+
+
 const Sidebar = React.forwardRef<
   HTMLDivElement,
   React.ComponentProps<"div"> & {
@@ -176,7 +207,7 @@ const Sidebar = React.forwardRef<
     },
     ref
   ) => {
-    const { isMobile, state, openMobile, setOpenMobile } = useSidebar()
+    const { isMobile, state } = useSidebar()
 
     if (collapsible === "none") {
       return (
@@ -195,21 +226,9 @@ const Sidebar = React.forwardRef<
 
     if (isMobile) {
       return (
-        <Sheet open={openMobile} onOpenChange={setOpenMobile} {...props}>
-          <SheetContent
-            data-sidebar="sidebar"
-            data-mobile="true"
-            className="flex w-[--sidebar-width] flex-col bg-sidebar p-0 text-sidebar-foreground"
-            style={
-              {
-                "--sidebar-width": SIDEBAR_WIDTH_MOBILE,
-              } as React.CSSProperties
-            }
-            side={side}
-          >
+         <SidebarMobile side={side} className={className}>
            {children}
-          </SheetContent>
-        </Sheet>
+         </SidebarMobile>
       )
     }
 
