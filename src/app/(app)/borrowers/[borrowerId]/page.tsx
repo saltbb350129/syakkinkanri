@@ -92,7 +92,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCl
                  <TableCell>
                   <Button variant="outline" size="sm" onClick={() => onOpenRepayments(debt)}>
                     <CalendarCheck className="mr-2 h-4 w-4" />
-                    確認
+                    返済を記録
                   </Button>
                 </TableCell>
                 {canEdit && (
@@ -196,7 +196,7 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCli
                      <CardFooter>
                         <Button variant="outline" size="sm" className="w-full" onClick={() => onOpenRepayments(debt)}>
                             <CalendarCheck className="mr-2 h-4 w-4" />
-                            返済状況を確認
+                            返済を記録
                         </Button>
                     </CardFooter>
                 </Card>
@@ -732,5 +732,3 @@ export default function BorrowerDetailPage() {
     </>
   );
 }
-
-    
