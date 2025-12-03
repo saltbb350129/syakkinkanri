@@ -32,16 +32,16 @@ service cloud.firestore {
     // Roles Collections
     // ------------------------------------------------------------------------
     match /roles_admin/{userId} {
+      // Allow creation during signup, but only for the user themselves.
+      allow create: if request.auth.uid == userId;
       // Allow admin to manage roles, but a user can't grant themselves admin.
       allow read, write: if isAdmin();
-      // Allow creation during signup, but only for the user themselves.
-      allow create: if request.auth.uid == userId;
     }
      match /roles_editor/{userId} {
-      // Allow admin to manage roles.
-      allow read, write: if isAdmin();
       // Allow creation during signup, but only for the user themselves.
       allow create: if request.auth.uid == userId;
+      // Allow admin to manage roles.
+      allow read, write: if isAdmin();
     }
 
     // ------------------------------------------------------------------------
@@ -52,12 +52,19 @@ service cloud.firestore {
       allow create, update, delete: if isAdmin();
     }
     
-     match /borrowers/{borrowerId} {
-      allow read, list, create, update, delete: if isAdmin() || isEditor();
+     // Allow list access to the entire collection for admins/editors
+    match /borrowers {
+      allow list: if isAdmin() || isEditor();
     }
     
-    match /borrowers/{borrowerId}/{path=**} {
-       allow read, write: if isAdmin() || isEditor();
+    // Allow document-specific access for admins/editors
+    match /borrowers/{borrowerId} {
+      allow read, create, update, delete: if isAdmin() || isEditor();
+      
+      // Also allow access to all subcollections
+      match /{path=**} {
+         allow read, write: if isAdmin() || isEditor();
+      }
     }
   }
 }
