@@ -2,16 +2,20 @@
 'use client';
 
 import { Debt } from './types';
-import { fromUnixTime, differenceInDays } from 'date-fns';
+import { differenceInDays } from 'date-fns';
 
 /**
  * Checks if a debt is delinquent.
  * A debt is considered delinquent if the last payment was over 2 months (60 days) ago,
  * or if there are no payments and the issue date was over 60 days ago.
- * @param debt The debt object, which must include the lastPaymentDate.
+ * @param debt The debt object.
  * @returns True if the debt is delinquent, false otherwise.
  */
 export function isDelinquent(debt: Debt): boolean {
+  if (debt.status === '完済') {
+    return false;
+  }
+  
   const now = new Date();
   
   // Determine the reference date: last payment date or issue date.

@@ -52,7 +52,7 @@ export default function DelinquencyAlertsPage() {
     <>
       <PageHeader
         title="延滞アラート"
-        description="最終返済日から60日以上が経過した借金の一覧です。"
+        description="最後の返済日から60日以上が経過した借金の一覧です。"
       />
       <Card>
         <CardContent className="pt-6">

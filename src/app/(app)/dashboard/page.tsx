@@ -9,7 +9,6 @@ import type { Debt, Borrower, DelinquencyAlert } from '@/lib/types';
 import { useMemo, useState, useEffect } from 'react';
 import { isDelinquent } from '@/lib/delinquency';
 import { Skeleton } from '@/components/ui/skeleton';
-import { DelinquencyAnalyzer } from '@/components/dashboard/delinquency-analyzer';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 
@@ -58,7 +57,7 @@ export default function DashboardPage() {
       });
       
       const delinquentAlerts = allDebts
-        .filter(debt => debt.status === '延滞' || isDelinquent(debt))
+        .filter(debt => isDelinquent(debt))
         .map(debt => ({
             loanId: debt.id,
             borrowerName: debt.borrowerName,
@@ -115,7 +114,6 @@ export default function DashboardPage() {
             </>
         )}
       </div>
-      <DelinquencyAnalyzer alerts={delinquentDebts} isLoading={isLoading} />
     </>
   );
 }
