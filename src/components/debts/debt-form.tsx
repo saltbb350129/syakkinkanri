@@ -31,14 +31,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Calendar } from '@/components/ui/calendar';
-import { useFirestore, useUser } from '@/firebase';
+import { useFirestore, useUser, addDocumentNonBlocking, updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
 import type { Borrower, Debt } from '@/lib/types';
 import {
-  addDoc,
   collection,
   doc,
   serverTimestamp,
-  updateDoc,
 } from 'firebase/firestore';
 import { useToast } from '@/hooks/use-toast';
 import { useCallback, useEffect, useState } from 'react';
@@ -55,8 +53,6 @@ import { cn } from '@/lib/utils';
 import { useDropzone } from 'react-dropzone';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { useAuthRole } from '@/hooks/use-auth-role';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
 
 const formSchema = z.object({
   borrowerId: z.string().min(1, { message: '借り手を選択または新規作成してください。' }),
@@ -175,20 +171,14 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
     try {
       const borrowersColRef = collection(db, 'users', user.uid, 'borrowers');
       const borrowerData = { name: newBorrowerName.trim(), createdAt: serverTimestamp() };
-      const newBorrowerRef = await addDoc(borrowersColRef, borrowerData).catch(error => {
-        const permissionError = new FirestorePermissionError({
-            path: borrowersColRef.path,
-            operation: 'create',
-            requestResourceData: borrowerData,
-        });
-        errorEmitter.emit('permission-error', permissionError);
-        throw error;
-      });
+      const newBorrowerRef = await addDocumentNonBlocking(borrowersColRef, borrowerData);
+      
       toast({ title: '成功', description: `「${newBorrowerName}」さんを新しい借り手として追加しました。` });
       form.setValue('borrowerId', newBorrowerRef.id, { shouldValidate: true });
       setNewBorrowerName('');
       return newBorrowerRef.id;
     } catch (error) {
+      // Non-blocking function handles error emission
       console.error('Error creating new borrower:', error);
       toast({ variant: 'destructive', title: 'エラー', description: '新しい借り手の作成に失敗しました。' });
       return null;
@@ -238,14 +228,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       if (debt?.id) {
         const debtRef = doc(db, 'users', user.uid, 'borrowers', borrowerId, 'debts', debt.id);
         const { borrowerId: _, ...updateData } = debtData;
-        updateDoc(debtRef, updateData).catch(error => {
-            const permissionError = new FirestorePermissionError({
-                path: debtRef.path,
-                operation: 'update',
-                requestResourceData: updateData,
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        });
+        updateDocumentNonBlocking(debtRef, updateData);
       } else {
         const newDebtData = {
             ...debtData,
@@ -254,21 +237,13 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             createdAt: serverTimestamp(),
         }
         const newDebtRef = collection(db, 'users', user.uid, 'borrowers', borrowerId, 'debts');
-        addDoc(newDebtRef, newDebtData).catch(error => {
-            const permissionError = new FirestorePermissionError({
-                path: newDebtRef.path,
-                operation: 'create',
-                requestResourceData: newDebtData,
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        });
+        addDocumentNonBlocking(newDebtRef, newDebtData);
       }
   
       toast({ title: '成功', description: '借金情報が保存されました。' });
       setIsOpen(false);
     } catch (error: any) {
       // This catch is for errors during file processing or borrower creation
-      // The Firestore errors are handled in the .catch blocks
     } finally {
       setIsSaving(false);
     }

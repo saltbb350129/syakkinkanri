@@ -1,8 +1,8 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useDoc, useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
-import { doc, collection, deleteDoc, writeBatch, getDocs, serverTimestamp, updateDoc, Firestore } from 'firebase/firestore';
+import { useDoc, useCollection, useFirestore, useMemoFirebase, useUser, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { doc, collection, writeBatch, getDocs, serverTimestamp } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
 import { StatCard } from '@/components/dashboard/stat-card';
@@ -385,16 +385,11 @@ function RepaymentDialog({
         
         const updateData = {
             outstandingBalance: newOutstandingBalance,
-            status: newStatus
+            status: newStatus,
+            lastPaymentDate: lastPaymentDate
         };
-        updateDoc(debtRef, updateData).catch(error => {
-            const permissionError = new FirestorePermissionError({
-                path: debtRef.path,
-                operation: 'update',
-                requestResourceData: updateData,
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        });
+
+        updateDocumentNonBlocking(debtRef, updateData);
 
         onSuccessfulSave();
         onOpenChange(false);
@@ -552,17 +547,11 @@ export default function BorrowerDetailPage() {
   }, [debts]);
 
 
-  const handleDeleteDebt = useCallback(async (debt?: Debt) => {
+  const handleDeleteDebt = useCallback((debt?: Debt) => {
     if (!debt?.id || !borrowerId || !db || !user || !canEdit) return;
     
     const debtDoc = doc(db, 'users', user.uid, 'borrowers', borrowerId as string, 'debts', debt.id);
-    deleteDoc(debtDoc).catch(error => {
-        const permissionError = new FirestorePermissionError({
-            path: debtDoc.path,
-            operation: 'delete',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-    });
+    deleteDocumentNonBlocking(debtDoc);
     
     setDeleteDebtDialogState({ open: false });
   }, [db, user, borrowerId, canEdit]);

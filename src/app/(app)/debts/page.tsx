@@ -9,9 +9,9 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { useCollection, useFirestore, useMemoFirebase, useUser } from '@/firebase';
+import { useCollection, useFirestore, useMemoFirebase, useUser, deleteDocumentNonBlocking } from '@/firebase';
 import type { Debt, Borrower } from '@/lib/types';
-import { collection, deleteDoc, doc, getDocs, collectionGroup, query, where } from 'firebase/firestore';
+import { collection, doc, getDocs, collectionGroup, query, where } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
 import {
   AlertDialog,
@@ -116,20 +116,15 @@ export default function DebtsPage() {
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
   
-  const handleDelete = useCallback(async (debt?: AggregatedDebt) => {
+  const handleDelete = useCallback((debt?: AggregatedDebt) => {
     if (!debt || !debt.id || !debt.borrowerId || !db || !user || !canEdit) return;
     
     const debtDoc = doc(db, 'users', user.uid, 'borrowers', debt.borrowerId, 'debts', debt.id);
-    deleteDoc(debtDoc).then(() => {
-        setDeleteDialogState({ open: false });
-        fetchAllData();
-    }).catch(error => {
-        const permissionError = new FirestorePermissionError({
-            path: debtDoc.path,
-            operation: 'delete',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-    });
+    deleteDocumentNonBlocking(debtDoc);
+    
+    setDeleteDialogState({ open: false });
+    // Optimistically update UI or wait for listener
+    fetchAllData();
     
   }, [db, user, canEdit, fetchAllData]);
   

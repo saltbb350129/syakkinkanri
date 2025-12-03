@@ -5,13 +5,11 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { useAuth, useFirestore } from '@/firebase';
+import { useAuth, useFirestore, setDocumentNonBlocking } from '@/firebase';
 import { createUserWithEmailAndPassword, deleteUser } from 'firebase/auth';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { doc, setDoc } from 'firebase/firestore';
-import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
+import { doc } from 'firebase/firestore';
 
 export default function SignupPage() {
   const [id, setId] = useState('');
@@ -46,23 +44,9 @@ export default function SignupPage() {
       const roleCollection = id === 'admin' ? 'roles_admin' : 'roles_editor';
       const roleDocRef = doc(db, roleCollection, user.uid);
       const roleData = { role: id };
-
-      setDoc(roleDocRef, roleData)
-        .then(() => {
-            router.push('/dashboard');
-        })
-        .catch(async (firestoreError) => {
-            const permissionError = new FirestorePermissionError({
-                path: roleDocRef.path,
-                operation: 'create',
-                requestResourceData: roleData,
-            });
-            errorEmitter.emit('permission-error', permissionError);
-
-            if (user) {
-                await deleteUser(user);
-            }
-        });
+      
+      setDocumentNonBlocking(roleDocRef, roleData, {});
+      router.push('/dashboard');
 
     } catch (err: any) {
        if (err.code === 'auth/email-already-in-use') {
