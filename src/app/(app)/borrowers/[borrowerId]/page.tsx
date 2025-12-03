@@ -1,7 +1,7 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useDoc, useCollection, useFirestore, useMemoFirebase, useUser, deleteDocumentNonBlocking, updateDocumentNonBlocking } from '@/firebase';
+import { useDoc, useCollection, useFirestore, useMemoFirebase, useUser, deleteDocumentNonBlocking, updateDocumentNonBlocking, setDocumentNonBlocking } from '@/firebase';
 import { doc, collection, writeBatch, getDocs, serverTimestamp } from 'firebase/firestore';
 import type { Borrower, Debt, PaymentRecord } from '@/lib/types';
 import { PageHeader } from '@/components/shared/page-header';
@@ -272,8 +272,8 @@ function RepaymentDialog({
     const fetchAndSetRecords = async () => {
         setIsLoading(true);
         const recordsRef = collection(db, 'users', userId, 'borrowers', borrowerId, 'debts', debt.id, 'paymentRecords');
-        try {
-            const snapshot = await getDocs(recordsRef);
+        
+        getDocs(recordsRef).then(snapshot => {
             const existingRecords = snapshot.docs.map(doc => {
                 const data = doc.data() as Omit<PaymentRecord, 'id'>;
                 return {
@@ -294,15 +294,16 @@ function RepaymentDialog({
             });
             
             setLocalRecords(allPossibleRecords);
-        } catch (error) {
+            setIsLoading(false);
+
+        }).catch(error => {
             const permissionError = new FirestorePermissionError({
                 path: recordsRef.path,
                 operation: 'list',
             });
             errorEmitter.emit('permission-error', permissionError);
-        } finally {
             setIsLoading(false);
-        }
+        });
     };
 
     fetchAndSetRecords();
