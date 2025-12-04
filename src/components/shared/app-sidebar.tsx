@@ -54,9 +54,9 @@ const navItems = [
 export function AppSidebar() {
   const pathname = usePathname();
   const auth = useAuth();
-  const db = useFirestore();
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
+  const db = useFirestore(); // Get the firestore instance
   const [icon, setIcon] = useState<string | null>(null);
 
   useEffect(() => {
@@ -73,7 +73,9 @@ export function AppSidebar() {
 
     // FirestoreまたはStorageから最新のロゴURLを取得
     const fetchLogo = async () => {
-      if (!db) return;
+      // dbインスタンスが利用可能になるまで待つ
+      if (!db) return; 
+
       try {
         const storage = getStorage();
         const docRef = doc(db, 'settings', 'logo');
@@ -100,7 +102,7 @@ export function AppSidebar() {
       }
     };
     fetchLogo();
-  }, [db]);
+  }, [db]); // dbを依存配列に追加
 
 
   const debtsQuery = useMemoFirebase(() => db ? query(collection(db, 'debts'), where('status', '!=', '完済')) : null, [db]);
