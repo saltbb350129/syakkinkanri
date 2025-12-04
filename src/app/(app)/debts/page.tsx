@@ -75,7 +75,7 @@ const StatusBadge = ({ status }: { status: Debt['status'] | undefined }) => {
 export default function DebtsPage() {
   const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
   const db = useFirestore();
-  const { role } = useAuthRole();
+  const { role, isLoading: isRoleLoading } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   const router = useRouter();
 
@@ -88,7 +88,7 @@ export default function DebtsPage() {
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
 
-  const isLoading = borrowersLoading || debtsLoading;
+  const isLoading = borrowersLoading || debtsLoading || isRoleLoading;
 
   const aggregatedDebts = useMemo(() => {
     if (isLoading || !borrowersSnapshot) {

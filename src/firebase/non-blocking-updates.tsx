@@ -8,6 +8,9 @@ import {
   CollectionReference,
   DocumentReference,
   SetOptions,
+  writeBatch,
+  getDocs,
+  getFirestore
 } from 'firebase/firestore';
 import { errorEmitter } from '@/firebase/error-emitter';
 import {FirestorePermissionError} from '@/firebase/errors';
@@ -22,7 +25,7 @@ export function setDocumentNonBlocking(docRef: DocumentReference, data: any, opt
       'permission-error',
       new FirestorePermissionError({
         path: docRef.path,
-        operation: 'write', // or 'create'/'update' based on options
+        operation: options.merge ? 'update' : 'create', 
         requestResourceData: data,
       })
     )
@@ -38,10 +41,11 @@ export function setDocumentNonBlocking(docRef: DocumentReference, data: any, opt
  */
 export async function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
   try {
+    // We await here to get the docRef, but the caller doesn't have to await this function.
     const docRef = await addDoc(colRef, data);
     return docRef;
   } catch (error) {
-    errorEmitter.emit(
+     errorEmitter.emit(
       'permission-error',
       new FirestorePermissionError({
         path: colRef.path,
@@ -49,8 +53,8 @@ export async function addDocumentNonBlocking(colRef: CollectionReference, data: 
         requestResourceData: data,
       })
     );
-    // Re-throw the error if you want calling code to be able to catch it,
-    // but the primary mechanism is the emitter.
+    // Re-throw to allow for local error handling if needed,
+    // though the primary mechanism is the emitter.
     throw error;
   }
 }

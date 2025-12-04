@@ -86,7 +86,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
   const db = useFirestore();
   const { user } = useUser();
   const { toast } = useToast();
-  const { role } = useAuthRole();
+  const { role, isLoading: isRoleLoading } = useAuthRole();
   const isAdmin = role === 'admin';
 
   const [newBorrowerName, setNewBorrowerName] = useState('');
@@ -431,7 +431,8 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                   className={cn(
                     "flex justify-center items-center w-full px-6 py-4 border-2 border-dashed rounded-md",
                     isAdmin && "cursor-pointer hover:border-primary transition-colors",
-                    isDragActive && isAdmin && "border-primary bg-primary/10"
+                    isDragActive && isAdmin && "border-primary bg-primary/10",
+                    !isAdmin && "cursor-not-allowed bg-muted/50"
                   )}
                 >
                   <input {...getInputProps()} />
@@ -465,7 +466,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                     )
                   )}
                 </div>
-                 {!isAdmin && <p className="text-xs text-muted-foreground mt-2">管理者のみが借用書をアップロードできます。</p>}
+                 {!isAdmin && !isRoleLoading && <p className="text-xs text-muted-foreground mt-2">管理者のみが借用書をアップロードできます。</p>}
               </FormItem>
             </form>
           </Form>
@@ -479,9 +480,9 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
             type="submit"
             form="debt-form"
             className="btn-gradient"
-            disabled={isSaving}
+            disabled={isSaving || isRoleLoading}
           >
-            {isSaving ? (
+            {isSaving || isRoleLoading ? (
               <Loader2 className="mr-2 h-4 w-4 animate-spin" />
             ) : null}
             保存

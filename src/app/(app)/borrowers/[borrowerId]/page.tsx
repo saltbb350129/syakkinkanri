@@ -277,7 +277,7 @@ function RepaymentDialog({
   const [localRecords, setLocalRecords] = useState<LocalPaymentRecord[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const { role } = useAuthRole();
+  const { role, isLoading: isRoleLoading } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   
   const singleInstallmentAmount = useMemo(() => {
@@ -378,13 +378,7 @@ function RepaymentDialog({
             });
         });
         
-        batch.commit().catch(error => {
-            const permissionError = new FirestorePermissionError({
-                path: `debts/${debt.id}/paymentRecords`,
-                operation: 'write',
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        });
+        await batch.commit();
 
         const totalLoanAmount = debt.amount + (debt.fee || 0);
         const newOutstandingBalance = Math.max(0, totalLoanAmount - totalPaidAmount);
@@ -449,7 +443,7 @@ function RepaymentDialog({
                             id={`repayment-${installmentNumber}`}
                             checked={isPaid}
                             onCheckedChange={(checked) => handlePaidChange(installmentNumber, !!checked)}
-                            disabled={!canEdit}
+                            disabled={!canEdit || isRoleLoading}
                         />
                         <Label htmlFor={`repayment-${installmentNumber}`} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
                             {installmentNumber}回目の返済
@@ -459,7 +453,7 @@ function RepaymentDialog({
                             value={amount}
                             onChange={(e) => handleAmountChange(installmentNumber, e.target.value)}
                             className="w-28"
-                            disabled={!isPaid || !canEdit}
+                            disabled={!isPaid || !canEdit || isRoleLoading}
                             placeholder="金額"
                         />
                         <Popover>
@@ -470,7 +464,7 @@ function RepaymentDialog({
                                 "w-[180px] justify-start text-left font-normal",
                                 !paymentDate && "text-muted-foreground"
                                 )}
-                                disabled={!isPaid || !canEdit}
+                                disabled={!isPaid || !canEdit || isRoleLoading}
                             >
                                 <CalendarIcon className="mr-2 h-4 w-4" />
                                 {paymentDate ? format(new Date(paymentDate), "PPP") : <span>日付を選択</span>}
@@ -493,7 +487,7 @@ function RepaymentDialog({
         <DialogFooter>
             <Button variant="ghost" onClick={() => onOpenChange(false)}>キャンセル</Button>
             {canEdit && (
-                <Button onClick={handleSave} disabled={isSaving || isLoading}>
+                <Button onClick={handleSave} disabled={isSaving || isLoading || isRoleLoading}>
                     {isSaving ? '保存中...' : '保存して閉じる'}
                 </Button>
             )}
@@ -509,7 +503,7 @@ export default function BorrowerDetailPage() {
   const { user } = useUser();
   const router = useRouter();
   const isMobile = useIsMobile();
-  const { role } = useAuthRole();
+  const { role, isLoading: isRoleLoading } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   
   const [recordsVersion, setRecordsVersion] = useState(0);
@@ -601,13 +595,7 @@ export default function BorrowerDetailPage() {
             batch.delete(borrowerDocRef);
         }
     
-        batch.commit().catch(error => {
-            const permissionError = new FirestorePermissionError({
-                path: `borrowers/${borrowerId} and its related debts`,
-                operation: 'delete',
-            });
-            errorEmitter.emit('permission-error', permissionError);
-        });
+        await batch.commit();
 
         setDeleteBorrowerDialogState(false);
         router.push('/debts');
@@ -644,7 +632,7 @@ export default function BorrowerDetailPage() {
   };
 
 
-  const isLoading = borrowerLoading || debtsLoading || allBorrowersLoading;
+  const isLoading = borrowerLoading || debtsLoading || allBorrowersLoading || isRoleLoading;
 
   if (isLoading) {
     return (
