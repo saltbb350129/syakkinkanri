@@ -41,6 +41,10 @@
         "loanReason": { "type": "string" },
         "loanAgreementUrl": { "type": "string" },
         "installments": { "type": "number" },
+        "monthlyPaymentAmount": {
+          "type": "number",
+          "description": "The fixed monthly payment amount."
+        },
         "lastPaymentDate": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }

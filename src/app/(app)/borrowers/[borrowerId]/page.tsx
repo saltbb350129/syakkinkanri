@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
@@ -49,6 +50,17 @@ import { FirestorePermissionError } from '@/firebase/errors';
 
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
+
+const getMonthlyPayment = (debt: Debt) => {
+  if (debt.monthlyPaymentAmount && debt.monthlyPaymentAmount > 0) {
+    return debt.monthlyPaymentAmount;
+  }
+  if (debt.installments > 0) {
+    return (debt.amount + (debt.fee || 0)) / debt.installments;
+  }
+  return 0;
+};
+
 
 const StatusBadge = ({ status }: { status: Debt['status'] }) => {
   if (status === '延滞') {
@@ -108,7 +120,7 @@ const DesktopDebtTable = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCl
                 </TableCell>
                 <TableCell>{currencyFormatter.format(debt.amount)}</TableCell>
                 <TableCell>{currencyFormatter.format(debt.outstandingBalance)}</TableCell>
-                <TableCell>{currencyFormatter.format((debt.amount + (debt.fee || 0)) / debt.installments)}</TableCell>
+                <TableCell>{currencyFormatter.format(getMonthlyPayment(debt))}</TableCell>
                 <TableCell>{debt.loanReason || '-'}</TableCell>
                 <TableCell>{debt.dueDate}</TableCell>
                 <TableCell>
@@ -206,7 +218,7 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCli
                          <div className="space-y-2 text-sm text-muted-foreground">
                             <div className="flex justify-between">
                                 <span>月々の返済額:</span>
-                                <span>{currencyFormatter.format((debt.amount + (debt.fee || 0)) / debt.installments)}</span>
+                                <span>{currencyFormatter.format(getMonthlyPayment(debt))}</span>
                             </div>
                             <div className="flex justify-between">
                                 <span>借入理由:</span>
@@ -270,7 +282,7 @@ function RepaymentDialog({
   
   const singleInstallmentAmount = useMemo(() => {
     if (!debt) return 0;
-    return (debt.amount + (debt.fee || 0)) / debt.installments;
+    return getMonthlyPayment(debt);
   }, [debt]);
 
   useEffect(() => {

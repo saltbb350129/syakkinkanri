@@ -59,6 +59,7 @@ const formSchema = z.object({
   amount: z.coerce.number().positive({ message: '金額は正の数で入力してください。' }),
   fee: z.coerce.number().min(0, { message: '手数料は0以上で入力してください。' }),
   installments: z.coerce.number().int().min(1, { message: '返済回数は少なくとも1回以上である必要があります。' }),
+  monthlyPaymentAmount: z.coerce.number().min(0, { message: '月々の返済額は0以上で入力してください。' }).optional().or(z.literal('')),
   issueDate: z.date({ required_error: '貸付日を入力してください。' }),
   loanReason: z.string().optional(),
 });
@@ -120,6 +121,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       amount: 0,
       fee: 0,
       installments: 12,
+      monthlyPaymentAmount: '',
       loanReason: '',
     },
   });
@@ -137,6 +139,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
           amount: debt.amount,
           fee: debt.fee,
           installments: debt.installments,
+          monthlyPaymentAmount: debt.monthlyPaymentAmount || '',
           issueDate: debt.issueDate ? new Date(debt.issueDate) : new Date(),
           loanReason: debt.loanReason,
         });
@@ -146,6 +149,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
           amount: 0,
           fee: 0,
           installments: 12,
+          monthlyPaymentAmount: '',
           issueDate: new Date(),
           loanReason: '',
         });
@@ -219,6 +223,7 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
       const debtData: any = {
         ...values,
         borrowerId: borrowerId, // Make sure borrowerId is included
+        monthlyPaymentAmount: values.monthlyPaymentAmount ? Number(values.monthlyPaymentAmount) : null,
         loanAgreementUrl: fileDataUrl,
         issueDate: format(values.issueDate, 'yyyy-MM-dd'),
         dueDate: format(new Date(new Date(values.issueDate).setMonth(new Date(values.issueDate).getMonth() + values.installments)), 'yyyy-MM-dd'),
@@ -350,6 +355,20 @@ export function DebtForm({ isOpen, setIsOpen, debt, borrowers }: DebtFormProps) 
                     <FormControl>
                       <Input type="text" inputMode="numeric" placeholder="12" {...field} />
                     </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+               <FormField
+                control={form.control}
+                name="monthlyPaymentAmount"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>月々の返済額 (JPY) - 任意</FormLabel>
+                    <FormControl>
+                      <Input type="text" inputMode="numeric" placeholder="自動計算" {...field} />
+                    </FormControl>
+                     <p className="text-xs text-muted-foreground">空欄の場合、(借入額 + 手数料) ÷ 返済回数で自動計算されます。</p>
                     <FormMessage />
                   </FormItem>
                 )}

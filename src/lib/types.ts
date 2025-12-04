@@ -18,6 +18,7 @@ export type Debt = {
   loanReason?: string;
   loanAgreementUrl?: string; // Will store the Data URL of the image
   installments: number; // Number of payments
+  monthlyPaymentAmount?: number; // Optional fixed monthly payment amount
   createdAt?: any;
   updatedAt?: any;
   lastPaymentDate?: any; // Optional field for delinquency calculation. Can be Date or Firestore Timestamp.
