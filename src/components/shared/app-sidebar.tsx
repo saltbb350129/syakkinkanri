@@ -133,7 +133,7 @@ export function AppSidebar() {
 
 
   return (
-    <Sidebar variant="inset" collapsible="icon">
+    <Sidebar variant="inset" collapsible="icon" icon={icon} setIcon={setIcon}>
       <SidebarHeader>
         <Logo icon={icon} setIcon={setIcon} />
       </SidebarHeader>

@@ -19,6 +19,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import Logo from "../shared/logo"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -158,10 +159,12 @@ const SidebarProvider = React.forwardRef<
 SidebarProvider.displayName = "SidebarProvider"
 
 
-const SidebarMobile = ({ children, side, className, ...props }: {
+const SidebarMobile = ({ children, side, className, icon, setIcon, ...props }: {
     children: React.ReactNode;
     side: "left" | "right";
     className?: string;
+    icon: string | null;
+    setIcon: (icon: string | null) => void;
 }) => {
   const { openMobile, setOpenMobile } = useSidebar();
   return (
@@ -180,9 +183,9 @@ const SidebarMobile = ({ children, side, className, ...props }: {
         }
         side={side}
       >
-        <SheetHeader className="p-2 border-b border-sidebar-border">
-            <SheetTitle className="sr-only">ナビゲーション</SheetTitle>
-        </SheetHeader>
+        <SidebarHeader>
+           <Logo icon={icon} setIcon={setIcon}/>
+        </SidebarHeader>
         {children}
       </SheetContent>
     </Sheet>
@@ -197,6 +200,8 @@ const Sidebar = React.forwardRef<
     side?: "left" | "right"
     variant?: "sidebar" | "floating" | "inset"
     collapsible?: "offcanvas" | "icon" | "none"
+    icon: string | null
+    setIcon: (icon: string | null) => void
   }
 >(
   (
@@ -206,6 +211,8 @@ const Sidebar = React.forwardRef<
       collapsible = "offcanvas",
       className,
       children,
+      icon,
+      setIcon,
       ...props
     },
     ref
@@ -229,8 +236,13 @@ const Sidebar = React.forwardRef<
 
     if (isMobile) {
       return (
-         <SidebarMobile side={side} className={className}>
-           {children}
+         <SidebarMobile side={side} className={className} icon={icon} setIcon={setIcon}>
+           {/* We only want to render content and footer on mobile */}
+           {React.Children.toArray(children).filter(
+            (child) =>
+              React.isValidElement(child) &&
+              (child.type === SidebarContent || child.type === SidebarFooter)
+          )}
          </SidebarMobile>
       )
     }
@@ -247,7 +259,7 @@ const Sidebar = React.forwardRef<
         {/* This is what handles the sidebar gap on desktop */}
         <div
           className={cn(
-            "duration-200 relative h-svh w-[--sidebar-width] bg-transparent transition-[width] ease-linear",
+            "duration-200 relative h-svh w-[var(--sidebar-width)] bg-transparent transition-[width] ease-linear",
             "group-data-[collapsible=offcanvas]:w-0",
             "group-data-[side=right]:rotate-180",
             variant === "floating" || variant === "inset"
