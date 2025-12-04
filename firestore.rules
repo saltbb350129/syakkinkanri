@@ -25,15 +25,13 @@ service cloud.firestore {
     // Borrowers Collection & Subcollections
     // ------------------------------------------------------------------------
     match /borrowers/{borrowerId} {
-      allow read: if isAdmin() || isEditor();
-      allow create, update, delete: if isAdmin() || isEditor();
+      allow read, create, update, delete: if isAdmin() || isEditor();
 
-      // Debts Subcollection
+      // DEPRECATED - This collection is no longer used for debts.
+      // Rules are kept for any lingering data.
       match /debts/{debtId} {
-        allow read: if isAdmin() || isEditor();
-        allow create, update, delete: if isAdmin() || isEditor();
-
-        // Payment Records Subcollection
+        allow read, create, update, delete: if isAdmin() || isEditor();
+        
         match /paymentRecords/{paymentRecordId} {
           allow read, write: if isAdmin() || isEditor();
         }
@@ -41,21 +39,21 @@ service cloud.firestore {
     }
     
     // ------------------------------------------------------------------------
-    // Top-level Debts Collection
+    // Top-level Debts Collection and its Subcollections
     // ------------------------------------------------------------------------
     match /debts/{debtId} {
        allow read: if isAdmin() || isEditor();
        
        allow create: if isAdmin()
         || (isEditor() && (
-             // loanAgreementUrl キーが存在しない、または、キーは存在するが値が null である
+             // loanAgreementUrl key does not exist, or it exists but its value is null
              !('loanAgreementUrl' in request.resource.data)
              || request.resource.data.loanAgreementUrl == null
            ));
         
        allow update: if isAdmin()
         || (isEditor() && (
-             // loanAgreementUrl キーが存在しない、または、キーは存在するが値が変更されていない
+             // loanAgreementUrl key does not exist, or it exists but its value is unchanged
              !('loanAgreementUrl' in request.resource.data)
              || (request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl)
            ));
