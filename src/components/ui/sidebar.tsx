@@ -183,9 +183,10 @@ const SidebarMobile = ({ children, side, className, icon, setIcon, ...props }: {
         }
         side={side}
       >
-        <SidebarHeader>
-           <Logo icon={icon} setIcon={setIcon}/>
-        </SidebarHeader>
+        <SheetHeader className="p-2">
+            <SheetTitle className="sr-only">ナビゲーション</SheetTitle>
+            <Logo icon={icon} setIcon={setIcon}/>
+        </SheetHeader>
         {children}
       </SheetContent>
     </Sheet>
@@ -237,7 +238,6 @@ const Sidebar = React.forwardRef<
     if (isMobile) {
       return (
          <SidebarMobile side={side} className={className} icon={icon} setIcon={setIcon}>
-           {/* We only want to render content and footer on mobile */}
            {React.Children.toArray(children).filter(
             (child) =>
               React.isValidElement(child) &&
@@ -269,7 +269,7 @@ const Sidebar = React.forwardRef<
         />
         <div
           className={cn(
-            "duration-200 fixed inset-y-0 z-10 hidden h-svh w-[--sidebar-width] transition-[left,right,width] ease-linear md:flex",
+            "duration-200 fixed inset-y-0 z-10 hidden h-svh w-[var(--sidebar-width)] transition-[left,right,width] ease-linear md:flex",
             side === "left"
               ? "left-0 group-data-[collapsible=offcanvas]:left-[calc(var(--sidebar-width)*-1)]"
               : "right-0 group-data-[collapsible=offcanvas]:right-[calc(var(--sidebar-width)*-1)]",
