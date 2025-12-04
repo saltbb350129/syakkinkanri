@@ -27,6 +27,7 @@ export type PaymentRecord = {
     id: string;
     installmentNumber: number;
     paymentDate: any; // Firestore Timestamp
+    amount: number;
 }
 
 export type DelinquencyAlert = {

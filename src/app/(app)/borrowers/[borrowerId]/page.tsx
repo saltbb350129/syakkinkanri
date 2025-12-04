@@ -36,6 +36,7 @@ import {
 } from '@/components/ui/dialog';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { DebtForm } from '@/components/debts/debt-form';
 import { useIsMobile } from '@/hooks/use-mobile';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
@@ -247,7 +248,7 @@ const MobileDebtCards = ({ debts, onEdit, onDelete, onOpenRepayments, onImageCli
     </div>
 );
 
-type LocalPaymentRecord = Omit<PaymentRecord, 'id'> & { isPaid: boolean };
+type LocalPaymentRecord = Omit<PaymentRecord, 'id'> & { isPaid: boolean; paymentDate: Date | null; };
 
 function RepaymentDialog({
   isOpen,
@@ -267,6 +268,11 @@ function RepaymentDialog({
   const { role } = useAuthRole();
   const canEdit = role === 'admin' || role === 'editor';
   
+  const singleInstallmentAmount = useMemo(() => {
+    if (!debt) return 0;
+    return (debt.amount + (debt.fee || 0)) / debt.installments;
+  }, [debt]);
+
   useEffect(() => {
     if (!isOpen || !debt || !db) return;
     
@@ -275,22 +281,16 @@ function RepaymentDialog({
         const recordsRef = collection(db, 'debts', debt.id, 'paymentRecords');
         
         getDocs(recordsRef).then(snapshot => {
-            const existingRecords = snapshot.docs.map(doc => {
-                const data = doc.data() as Omit<PaymentRecord, 'id'>;
-                return {
-                    installmentNumber: data.installmentNumber,
-                    paymentDate: data.paymentDate?.toDate ? data.paymentDate.toDate() : new Date(data.paymentDate),
-                    isPaid: true
-                };
-            });
-
+            const existingRecordsData = snapshot.docs.map(doc => doc.data() as PaymentRecord);
+            
             const allPossibleRecords: LocalPaymentRecord[] = Array.from({ length: debt.installments }, (_, i) => {
                 const installmentNumber = i + 1;
-                const existing = existingRecords.find(r => r.installmentNumber === installmentNumber);
-                return existing || {
+                const existing = existingRecordsData.find(r => r.installmentNumber === installmentNumber);
+                return {
                     installmentNumber,
-                    paymentDate: null,
-                    isPaid: false
+                    paymentDate: existing?.paymentDate?.toDate ? existing.paymentDate.toDate() : (existing ? new Date(existing.paymentDate) : null),
+                    amount: existing ? existing.amount : singleInstallmentAmount,
+                    isPaid: !!existing,
                 };
             });
             
@@ -308,7 +308,7 @@ function RepaymentDialog({
     };
 
     fetchAndSetRecords();
-  }, [isOpen, debt, db]);
+  }, [isOpen, debt, db, singleInstallmentAmount]);
 
 
   const handlePaidChange = (installmentNumber: number, isPaid: boolean) => {
@@ -330,6 +330,17 @@ function RepaymentDialog({
         )
     );
   };
+  
+   const handleAmountChange = (installmentNumber: number, amount: string) => {
+    if (!canEdit) return;
+    const parsedAmount = parseFloat(amount);
+    if (isNaN(parsedAmount)) return;
+    setLocalRecords(prevRecords =>
+      prevRecords.map(r =>
+        r.installmentNumber === installmentNumber ? { ...r, amount: parsedAmount } : r
+      )
+    );
+  };
 
   const handleSave = async () => {
     if (!debt || !db || !canEdit) return;
@@ -344,11 +355,14 @@ function RepaymentDialog({
         snapshot.docs.forEach(docSnap => batch.delete(doc(recordsRef, docSnap.id)));
 
         const paidRecords = localRecords.filter(record => record.isPaid);
+        let totalPaidAmount = 0;
         paidRecords.forEach(record => {
+            totalPaidAmount += record.amount;
             const newDocRef = doc(recordsRef);
             batch.set(newDocRef, {
               installmentNumber: record.installmentNumber,
               paymentDate: record.paymentDate ? new Date(record.paymentDate) : serverTimestamp(),
+              amount: record.amount,
             });
         });
         
@@ -361,8 +375,6 @@ function RepaymentDialog({
         });
 
         const totalLoanAmount = debt.amount + (debt.fee || 0);
-        const singleInstallmentAmount = totalLoanAmount / debt.installments;
-        const totalPaidAmount = paidRecords.length * singleInstallmentAmount;
         const newOutstandingBalance = Math.max(0, totalLoanAmount - totalPaidAmount);
         
         const paidDates = paidRecords
@@ -407,54 +419,60 @@ function RepaymentDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] flex flex-col">
+      <DialogContent className="max-h-[90vh] flex flex-col sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>返済スケジュール</DialogTitle>
-          <DialogDescription>各回の返済状況をチェックし、日付を入力してください。</DialogDescription>
+          <DialogDescription>各回の返済状況をチェックし、日付と金額を入力してください。</DialogDescription>
         </DialogHeader>
         {isLoading ? (
             <div className="flex-grow flex items-center justify-center">Loading...</div>
         ) : (
             <div className="flex-grow overflow-y-auto space-y-4 py-4 pr-6">
             {localRecords.map(record => {
-                const { installmentNumber, isPaid, paymentDate } = record;
+                const { installmentNumber, isPaid, paymentDate, amount } = record;
 
                 return (
-                    <div key={installmentNumber} className="flex items-center justify-between space-x-2">
-                    <div className="flex items-center space-x-3">
+                    <div key={installmentNumber} className="grid grid-cols-[auto_1fr_auto_auto] items-center gap-x-3">
                         <Checkbox
-                        id={`repayment-${installmentNumber}`}
-                        checked={isPaid}
-                        onCheckedChange={(checked) => handlePaidChange(installmentNumber, !!checked)}
-                        disabled={!canEdit}
+                            id={`repayment-${installmentNumber}`}
+                            checked={isPaid}
+                            onCheckedChange={(checked) => handlePaidChange(installmentNumber, !!checked)}
+                            disabled={!canEdit}
                         />
-                        <Label htmlFor={`repayment-${installmentNumber}`} className="min-w-[80px] text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
-                        {installmentNumber}回目の返済
+                        <Label htmlFor={`repayment-${installmentNumber}`} className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70">
+                            {installmentNumber}回目の返済
                         </Label>
-                    </div>
-                    <Popover>
-                        <PopoverTrigger asChild>
-                        <Button
-                            variant={"outline"}
-                            className={cn(
-                            "w-[200px] justify-start text-left font-normal",
-                            !paymentDate && "text-muted-foreground"
-                            )}
+                        <Input
+                            type="number"
+                            value={amount}
+                            onChange={(e) => handleAmountChange(installmentNumber, e.target.value)}
+                            className="w-28"
                             disabled={!isPaid || !canEdit}
-                        >
-                            <CalendarIcon className="mr-2 h-4 w-4" />
-                            {paymentDate ? format(new Date(paymentDate), "PPP") : <span>日付を選択</span>}
-                        </Button>
-                        </PopoverTrigger>
-                        <PopoverContent className="w-auto p-0">
-                        <Calendar
-                            mode="single"
-                            selected={paymentDate ? new Date(paymentDate) : undefined}
-                            onSelect={(date) => handleDateChange(installmentNumber, date)}
-                            initialFocus
+                            placeholder="金額"
                         />
-                        </PopoverContent>
-                    </Popover>
+                        <Popover>
+                            <PopoverTrigger asChild>
+                            <Button
+                                variant={"outline"}
+                                className={cn(
+                                "w-[180px] justify-start text-left font-normal",
+                                !paymentDate && "text-muted-foreground"
+                                )}
+                                disabled={!isPaid || !canEdit}
+                            >
+                                <CalendarIcon className="mr-2 h-4 w-4" />
+                                {paymentDate ? format(new Date(paymentDate), "PPP") : <span>日付を選択</span>}
+                            </Button>
+                            </PopoverTrigger>
+                            <PopoverContent className="w-auto p-0">
+                            <Calendar
+                                mode="single"
+                                selected={paymentDate ? new Date(paymentDate) : undefined}
+                                onSelect={(date) => handleDateChange(installmentNumber, date)}
+                                initialFocus
+                            />
+                            </PopoverContent>
+                        </Popover>
                     </div>
                 )
             })}
@@ -524,7 +542,7 @@ export default function BorrowerDetailPage() {
     const list = Array.isArray(debts) ? debts : [];
     if (!list || list.length === 0) return { totalLoan: 0, outstandingBalance: 0, totalRepaid: 0, activeDebts: 0 };
     
-    return list.reduce((acc, d) => {
+    const totals = list.reduce((acc, d) => {
         acc.totalLoan += d.amount || 0;
         acc.outstandingBalance += d.outstandingBalance || 0;
         if (d.status === 'アクティブ' || d.status === '延滞') {
@@ -534,16 +552,12 @@ export default function BorrowerDetailPage() {
     }, { 
         totalLoan: 0, 
         outstandingBalance: 0,
-        totalRepaid: 0, // This will be calculated after reduction
         activeDebts: 0
     });
-  }, [debts]);
 
-  const totalRepaid = useMemo(() => {
-    const list = Array.isArray(debts) ? debts : [];
-    const totalLoan = list.reduce((sum, d) => sum + (d.amount || 0), 0);
-    const outstandingBalance = list.reduce((sum, d) => sum + (d.outstandingBalance || 0), 0);
-    return totalLoan - outstandingBalance;
+    const totalRepaid = list.reduce((sum, d) => sum + (d.amount + (d.fee || 0) - d.outstandingBalance), 0);
+    
+    return { ...totals, totalRepaid };
   }, [debts]);
 
 
@@ -681,7 +695,7 @@ export default function BorrowerDetailPage() {
         />
         <StatCard
           title="返済済み総額"
-          value={currencyFormatter.format(totalRepaid)}
+          value={currencyFormatter.format(stats.totalRepaid)}
           icon={PiggyBank}
           description="これまでに返済された総額"
         />

@@ -65,9 +65,10 @@
       "properties": {
         "id": { "type": "string" },
         "installmentNumber": { "type": "number" },
-        "paymentDate": { "type": "string", "format": "date-time" }
+        "paymentDate": { "type": "string", "format": "date-time" },
+        "amount": { "type": "number" }
       },
-      "required": ["id", "installmentNumber", "paymentDate"]
+      "required": ["id", "installmentNumber", "paymentDate", "amount"]
     }
   },
   "auth": {
