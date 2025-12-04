@@ -60,6 +60,7 @@ export function AppSidebar() {
   const [icon, setIcon] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!db) return;
     // ローカルストレージからキャッシュを読み込む
     const cachedIcon = localStorage.getItem('app-icon');
     if (cachedIcon) {
@@ -86,7 +87,7 @@ export function AppSidebar() {
           url = snap.data().url;
         } else {
           try {
-            url = await getDownloadURL(storageRef(storage, "logos/app-logo.png"));
+            url = await getDownloadURL(storageRef(storage, "app-logo.png"));
           } catch (storageError) {
             console.log("Could not find logo in Storage either.");
           }
@@ -113,7 +114,7 @@ export function AppSidebar() {
 
   const borrowers = useMemo(() => {
     if (!borrowersSnapshot) return [];
-    return borrowersSnapshot.map(doc => ({ id: doc.id, ...doc }));
+    return borrowersSnapshot.map(doc => ({ id: doc.id, ...doc } as Borrower & { id: string }));
   }, [borrowersSnapshot]);
 
 

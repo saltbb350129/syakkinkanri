@@ -27,7 +27,7 @@ export default function Logo({ icon, setIcon }: LogoProps) {
       try {
         // 1. Storageにアップロード
         const storage = getStorage();
-        const logoStorageRef = storageRef(storage, 'logos/app-logo.png');
+        const logoStorageRef = storageRef(storage, 'app-logo.png');
         await uploadBytes(logoStorageRef, file);
         const downloadURL = await getDownloadURL(logoStorageRef);
 
