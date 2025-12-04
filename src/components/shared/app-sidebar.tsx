@@ -56,11 +56,13 @@ export function AppSidebar() {
   const auth = useAuth();
   const router = useRouter();
   const { setOpenMobile } = useSidebar();
-  const db = useFirestore(); // Get the firestore instance
+  const db = useFirestore();
   const [icon, setIcon] = useState<string | null>(null);
 
   useEffect(() => {
+    // Firestoreが利用可能になるまで待つ
     if (!db) return;
+
     // ローカルストレージからキャッシュを読み込む
     const cachedIcon = localStorage.getItem('app-icon');
     if (cachedIcon) {
@@ -74,25 +76,14 @@ export function AppSidebar() {
 
     // FirestoreまたはStorageから最新のロゴURLを取得
     const fetchLogo = async () => {
-      // dbインスタンスが利用可能になるまで待つ
-      if (!db) return; 
-
       try {
         const storage = getStorage();
-        const docRef = doc(db, 'settings', 'logo');
-        const snap = await getDoc(docRef);
-
-        let url: string | null = null;
-        if (snap.exists()) {
-          url = snap.data().url;
-        } else {
-          try {
-            url = await getDownloadURL(storageRef(storage, "app-logo.png"));
-          } catch (storageError) {
-            console.log("Could not find logo in Storage either.");
-          }
-        }
-
+        // パスを実際のファイル名に修正
+        const logoPath = "app-logo.png.png"; 
+        const fileRef = storageRef(storage, logoPath);
+        
+        const url = await getDownloadURL(fileRef);
+        
         if (url) {
           setIcon(url);
           localStorage.setItem('app-icon', JSON.stringify(url));
@@ -100,8 +91,21 @@ export function AppSidebar() {
 
       } catch (error) {
         console.log("No custom logo found or error fetching it.", error);
+        // フォールバックとしてFirestoreからも試す（任意）
+        try {
+            const docRef = doc(db, 'settings', 'logo');
+            const snap = await getDoc(docRef);
+            if (snap.exists()) {
+                const url = snap.data().url;
+                setIcon(url);
+                localStorage.setItem('app-icon', JSON.stringify(url));
+            }
+        } catch (firestoreError) {
+            console.log("Could not find logo in Firestore either.", firestoreError);
+        }
       }
     };
+
     fetchLogo();
   }, [db]); // dbを依存配列に追加
 

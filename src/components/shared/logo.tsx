@@ -25,18 +25,17 @@ export default function Logo({ icon, setIcon }: LogoProps) {
     if (file) {
       setIsUploading(true);
       try {
-        // 1. Storageにアップロード
         const storage = getStorage();
-        const logoStorageRef = storageRef(storage, 'app-logo.png');
+        // パスを実際のファイル名に修正
+        const logoPath = "app-logo.png.png";
+        const logoStorageRef = storageRef(storage, logoPath);
         await uploadBytes(logoStorageRef, file);
         const downloadURL = await getDownloadURL(logoStorageRef);
 
-        // 2. URLをFirestoreに保存
         const db = getFirestore();
         const settingsDocRef = doc(db, 'settings', 'logo');
         await setDoc(settingsDocRef, { url: downloadURL });
         
-        // 3. 表示を更新し、ローカルストレージにキャッシュ
         setIcon(downloadURL); 
         localStorage.setItem('app-icon', JSON.stringify(downloadURL));
 
