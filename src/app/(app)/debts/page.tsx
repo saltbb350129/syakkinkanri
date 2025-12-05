@@ -155,7 +155,8 @@ export default function DebtsPage() {
 
     try {
       const borrowerMap = new Map(borrowersSnapshot.map(b => [b.id, b.name]));
-      let csvContent = "data:text/csv;charset=utf-8,";
+      // Add BOM for Excel to recognize UTF-8
+      let csvContent = "\uFEFF";
       const headers = ["借り手名", "借入額(元金)", "借入理由", "分割回数", "返済日", "返済額"];
       csvContent += headers.join(",") + "\r\n";
 
@@ -175,10 +176,13 @@ export default function DebtsPage() {
               paymentDate = format(date, 'yyyy-MM-dd');
           }
 
+          // Wrap fields containing commas or quotes in double quotes
+          const escapeCsvField = (field: any) => `"${String(field || '').replace(/"/g, '""')}"`;
+
           const row = [
-            `"${borrowerName}"`,
+            escapeCsvField(borrowerName),
             debt.amount,
-            `"${debt.loanReason || ''}"`,
+            escapeCsvField(debt.loanReason),
             debt.installments,
             paymentDate,
             record.amount,
@@ -186,10 +190,11 @@ export default function DebtsPage() {
           csvContent += row.join(",") + "\r\n";
         });
       }
-
-      const encodedUri = encodeURI(csvContent);
+      
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
       const link = document.createElement("a");
-      link.setAttribute("href", encodedUri);
+      const url = URL.createObjectURL(blob);
+      link.setAttribute("href", url);
       const formattedDate = format(new Date(), 'yyyyMMdd');
       link.setAttribute("download", `payment_records_${formattedDate}.csv`);
       document.body.appendChild(link);
@@ -343,3 +348,5 @@ export default function DebtsPage() {
     </>
   );
 }
+
+    
