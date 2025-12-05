@@ -12,9 +12,12 @@
     "typecheck": "tsc --noEmit",
     "firebase:deploy": "npm run build && firebase deploy --only hosting:syakkin-kanri"
   },
+  "engines": {
+    "node": "20"
+  },
   "dependencies": {
-    "@genkit-ai/google-genai": "^1.20.0",
-    "@genkit-ai/next": "^1.20.0",
+    "@genkit-ai/google-genai": "1.25.0",
+    "@genkit-ai/next": "1.25.0",
     "@hookform/resolvers": "^4.1.3",
     "@radix-ui/react-accordion": "^1.2.3",
     "@radix-ui/react-alert-dialog": "^1.1.6",
@@ -45,7 +48,7 @@
     "dotenv": "^16.5.0",
     "embla-carousel-react": "^8.6.0",
     "firebase": "^11.9.1",
-    "genkit": "^1.20.0",
+    "genkit": "1.25.0",
     "lucide-react": "^0.475.0",
     "next": "15.3.3",
     "patch-package": "^8.0.0",
