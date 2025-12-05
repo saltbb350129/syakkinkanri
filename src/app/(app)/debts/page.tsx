@@ -4,14 +4,14 @@
 import { useState, useCallback, useMemo, useEffect } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, MoreHorizontal } from 'lucide-react';
+import { PlusCircle, MoreHorizontal, Download } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useCollection, useFirestore, useMemoFirebase, useUser, deleteDocumentNonBlocking } from '@/firebase';
-import type { Debt, Borrower } from '@/lib/types';
-import { collection, doc, query, where } from 'firebase/firestore';
+import type { Debt, Borrower, PaymentRecord } from '@/lib/types';
+import { collection, doc, query, getDocs } from 'firebase/firestore';
 import { DebtForm } from '@/components/debts/debt-form';
 import {
   AlertDialog,
@@ -30,6 +30,7 @@ import { useAuthRole } from '@/hooks/use-auth-role';
 import { errorEmitter } from '@/firebase/error-emitter';
 import { FirestorePermissionError } from '@/firebase/errors';
 import { useRouter } from 'next/navigation';
+import { format } from 'date-fns';
 
 
 type AggregatedDebt = Partial<Debt> & {
@@ -85,6 +86,7 @@ export default function DebtsPage() {
   const { data: borrowersSnapshot, isLoading: borrowersLoading } = useCollection<Borrower>(borrowersQuery);
   const { data: debtsSnapshot, isLoading: debtsLoading } = useCollection<Debt>(debtsQuery);
   
+  const [isDownloadingCsv, setIsDownloadingCsv] = useState(false);
   const [dialogState, setDialogState] = useState<{ open: boolean; debt?: AggregatedDebt | null }>({ open: false, debt: null });
   const [deleteDialogState, setDeleteDialogState] = useState<{ open: boolean; debt?: AggregatedDebt }>({ open: false });
 
@@ -145,6 +147,62 @@ export default function DebtsPage() {
     if (!canEdit) return;
     setDeleteDialogState({ open: true, debt });
   }
+
+  const handleDownloadCsv = async () => {
+    if (!db || !debtsSnapshot || !borrowersSnapshot) return;
+
+    setIsDownloadingCsv(true);
+
+    try {
+      const borrowerMap = new Map(borrowersSnapshot.map(b => [b.id, b.name]));
+      let csvContent = "data:text/csv;charset=utf-8,";
+      const headers = ["借り手名", "借入額(元金)", "借入理由", "分割回数", "返済日", "返済額"];
+      csvContent += headers.join(",") + "\r\n";
+
+      for (const debt of debtsSnapshot) {
+        const paymentRecordsRef = collection(db, 'debts', debt.id, 'paymentRecords');
+        const paymentRecordsSnapshot = await getDocs(paymentRecordsRef);
+
+        if (paymentRecordsSnapshot.empty) continue;
+
+        paymentRecordsSnapshot.forEach(recordDoc => {
+          const record = recordDoc.data() as PaymentRecord;
+          const borrowerName = borrowerMap.get(debt.borrowerId) || '不明';
+          
+          let paymentDate = '';
+          if (record.paymentDate) {
+              const date = record.paymentDate.toDate ? record.paymentDate.toDate() : new Date(record.paymentDate);
+              paymentDate = format(date, 'yyyy-MM-dd');
+          }
+
+          const row = [
+            `"${borrowerName}"`,
+            debt.amount,
+            `"${debt.loanReason || ''}"`,
+            debt.installments,
+            paymentDate,
+            record.amount,
+          ];
+          csvContent += row.join(",") + "\r\n";
+        });
+      }
+
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      const formattedDate = format(new Date(), 'yyyyMMdd');
+      link.setAttribute("download", `payment_records_${formattedDate}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+
+    } catch (e) {
+      console.error("CSV download failed:", e);
+      // You might want to show a toast message to the user here
+    } finally {
+      setIsDownloadingCsv(false);
+    }
+  };
   
 
   return (
@@ -153,12 +211,18 @@ export default function DebtsPage() {
         title="借金一覧"
         description="各借り手の個々の借金を追跡します。"
       >
-        {canEdit && (
-            <Button className="btn-gradient" onClick={() => setDialogState({ open: true, debt: null })}>
-                <PlusCircle className="mr-2 h-4 w-4" />
-                借金を追加
+        <div className="flex items-center gap-2">
+            <Button onClick={handleDownloadCsv} variant="outline" disabled={isDownloadingCsv}>
+                <Download className="mr-2 h-4 w-4" />
+                {isDownloadingCsv ? '生成中...' : 'CSVダウンロード'}
             </Button>
-        )}
+            {canEdit && (
+                <Button className="btn-gradient" onClick={() => setDialogState({ open: true, debt: null })}>
+                    <PlusCircle className="mr-2 h-4 w-4" />
+                    借金を追加
+                </Button>
+            )}
+        </div>
       </PageHeader>
       <Card>
         <CardContent className="pt-6">
