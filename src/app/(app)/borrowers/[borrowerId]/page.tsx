@@ -46,7 +46,7 @@ import { cn } from '@/lib/utils';
 import { format, differenceInDays } from 'date-fns';
 import { useAuthRole } from '@/hooks/use-auth-role';
 import { errorEmitter } from '@/firebase/error-emitter';
-import { FirestorePermissionError } from '@/firebase/errors';
+import { FirestorePermissionError, type SecurityRuleContext } from '@/firebase/errors';
 
 
 const currencyFormatter = new Intl.NumberFormat('ja-JP', { style: 'currency', currency: 'JPY' });
@@ -357,29 +357,41 @@ function RepaymentDialog({
   const handleSave = async () => {
     if (!debt || !db || !canEdit) return;
     setIsSaving(true);
-    
+
     const batch = writeBatch(db);
     const recordsRef = collection(db, 'debts', debt.id, 'paymentRecords');
     const debtRef = doc(db, 'debts', debt.id);
 
-    try {
-        const snapshot = await getDocs(recordsRef);
-        snapshot.docs.forEach(docSnap => batch.delete(doc(recordsRef, docSnap.id)));
+    // Get existing records to delete them
+    const snapshot = await getDocs(recordsRef).catch(serverError => {
+        errorEmitter.emit('permission-error', new FirestorePermissionError({
+            path: recordsRef.path,
+            operation: 'list',
+        } satisfies SecurityRuleContext));
+        throw serverError; // Stop execution
+    });
 
-        const paidRecords = localRecords.filter(record => record.isPaid);
-        let totalPaidAmount = 0;
-        paidRecords.forEach(record => {
-            totalPaidAmount += record.amount;
-            const newDocRef = doc(recordsRef);
-            batch.set(newDocRef, {
-              installmentNumber: record.installmentNumber,
-              paymentDate: record.paymentDate ? new Date(record.paymentDate) : serverTimestamp(),
-              amount: record.amount,
-            });
-        });
-        
-        await batch.commit();
+    snapshot.docs.forEach(docSnap => batch.delete(doc(recordsRef, docSnap.id)));
 
+    // Prepare new records to be written
+    const paidRecords = localRecords.filter(record => record.isPaid);
+    let totalPaidAmount = 0;
+    const newPaymentRecordsData: any[] = [];
+    paidRecords.forEach(record => {
+        totalPaidAmount += record.amount;
+        const newRecord = {
+          installmentNumber: record.installmentNumber,
+          paymentDate: record.paymentDate ? new Date(record.paymentDate) : serverTimestamp(),
+          amount: record.amount,
+        };
+        const newDocRef = doc(recordsRef);
+        batch.set(newDocRef, newRecord);
+        newPaymentRecordsData.push(newRecord);
+    });
+
+    // Commit batch and handle potential permission errors
+    batch.commit().then(async () => {
+        // This block runs ONLY if the batch commit succeeds
         const totalLoanAmount = debt.amount + (debt.fee || 0);
         const newOutstandingBalance = Math.max(0, totalLoanAmount - totalPaidAmount);
         
@@ -411,16 +423,17 @@ function RepaymentDialog({
 
         onSuccessfulSave();
         onOpenChange(false);
-    } catch (error) {
-         const permissionError = new FirestorePermissionError({
-            path: `debts/${debt.id}/paymentRecords`,
-            operation: 'list',
-        });
-        errorEmitter.emit('permission-error', permissionError);
-    } finally {
+    }).catch(serverError => {
+        // This catches permission errors from the batch.commit()
+        errorEmitter.emit('permission-error', new FirestorePermissionError({
+            path: `batch write to debts/${debt.id}/paymentRecords`,
+            operation: 'write', // 'write' is a general term for batch
+            requestResourceData: newPaymentRecordsData
+        } satisfies SecurityRuleContext));
+    }).finally(() => {
         setIsSaving(false);
-    }
-  };
+    });
+};
 
 
   return (
@@ -492,7 +505,7 @@ function RepaymentDialog({
                 </Button>
             )}
         </DialogFooter>
-      </DialogContent>
+      </DialogContent>。
     </Dialog>
   );
 }

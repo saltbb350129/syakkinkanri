@@ -1,3 +1,4 @@
+
 'use client';
     
 import {
@@ -40,12 +41,10 @@ export function setDocumentNonBlocking(docRef: DocumentReference, data: any, opt
  * Returns the Promise for the new doc ref, but typically not awaited by caller.
  */
 export async function addDocumentNonBlocking(colRef: CollectionReference, data: any) {
-  try {
-    // We await here to get the docRef, but the caller doesn't have to await this function.
-    const docRef = await addDoc(colRef, data);
-    return docRef;
-  } catch (error) {
-     errorEmitter.emit(
+  // We must not catch the error here, so it can be caught by the caller.
+  // The caller is responsible for emitting the permission error.
+  const docRef = await addDoc(colRef, data).catch(error => {
+    errorEmitter.emit(
       'permission-error',
       new FirestorePermissionError({
         path: colRef.path,
@@ -56,7 +55,8 @@ export async function addDocumentNonBlocking(colRef: CollectionReference, data: 
     // Re-throw to allow for local error handling if needed,
     // though the primary mechanism is the emitter.
     throw error;
-  }
+  });
+  return docRef;
 }
 
 
