@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState } from 'react';
@@ -8,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { useAuth } from '@/firebase';
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 
 export default function LoginPage() {
   const [id, setId] = useState('');
@@ -70,6 +72,12 @@ export default function LoginPage() {
             <Button type="submit" className="w-full btn-gradient">
               ログイン
             </Button>
+            <div className="mt-4 text-center text-sm">
+              アカウントをお持ちでないですか？{' '}
+              <Link href="/signup" className="underline">
+                サインアップ
+              </Link>
+            </div>
           </form>
         </CardContent>
       </Card>
