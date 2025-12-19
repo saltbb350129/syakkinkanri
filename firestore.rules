@@ -12,6 +12,10 @@ service cloud.firestore {
       return request.auth != null &&
         exists(/databases/$(database)/documents/roles_editor/$(request.auth.uid));
     }
+    
+    match /{document=**} {
+      allow read: if true;
+    }
 
     // ------------------------------------------------------------------------
     // Borrowers（画像・ロゴ以外は編集者もすべて操作OK）
@@ -19,7 +23,7 @@ service cloud.firestore {
     match /borrowers/{borrowerId} {
 
       // 読み取りは admin / editor どちらでも可
-      allow read: if isAdmin() || isEditor();
+      // allow read: if isAdmin() || isEditor();
 
       // 新規作成：編集者は画像フィールドを含めない場合のみ OK
       allow create: if isAdmin() ||
@@ -48,7 +52,7 @@ service cloud.firestore {
     // ------------------------------------------------------------------------
     match /debts/{debtId} {
 
-      allow read: if isAdmin() || isEditor();
+      // allow read: if isAdmin() || isEditor();
 
       allow create: if isAdmin() ||
         (isEditor() &&
