@@ -14,67 +14,29 @@ service cloud.firestore {
     }
     
     match /{document=**} {
-      allow read: if true;
+      // 認証済みユーザーは読み取り可能
+      allow read: if request.auth != null;
     }
 
     // ------------------------------------------------------------------------
-    // Borrowers（画像・ロゴ以外は編集者もすべて操作OK）
+    // Borrowers
     // ------------------------------------------------------------------------
     match /borrowers/{borrowerId} {
-
-      // 読み取りは admin / editor どちらでも可
-      // allow read: if isAdmin() || isEditor();
-
-      // 新規作成：編集者は画像フィールドを含めない場合のみ OK
-      allow create: if isAdmin() ||
-        (isEditor() &&
-          (
-            !('profileImageUrl' in request.resource.data) ||
-            request.resource.data.profileImageUrl == null
-          )
-        );
-
-      // 更新：編集者は画像フィールドを変更しない場合のみ OK
-      allow update: if isAdmin() ||
-        (isEditor() &&
-          (
-            !('profileImageUrl' in request.resource.data) ||
-            request.resource.data.profileImageUrl == resource.data.profileImageUrl
-          )
-        );
-
-      // 削除は OK（画像保護に関係ない）
-      allow delete: if isAdmin() || isEditor();
+      // 認証済みユーザーは書き込み可能
+      allow write: if request.auth != null;
     }
 
     // ------------------------------------------------------------------------
-    // Debts（あなたが前に入れたルールそのまま）
+    // Debts
     // ------------------------------------------------------------------------
     match /debts/{debtId} {
-
-      // allow read: if isAdmin() || isEditor();
-
-      allow create: if isAdmin() ||
-        (isEditor() &&
-          (
-            !('loanAgreementUrl' in request.resource.data) ||
-            request.resource.data.loanAgreementUrl == null
-          )
-        );
-
-      allow update: if isAdmin() ||
-        (isEditor() &&
-          (
-            !('loanAgreementUrl' in request.resource.data) ||
-            request.resource.data.loanAgreementUrl == resource.data.loanAgreementUrl
-          )
-        );
-
-      allow delete: if isAdmin() || isEditor();
+      // 認証済みユーザーは書き込み可能
+      allow write: if request.auth != null;
 
       // サブコレ paymentRecords
       match /paymentRecords/{paymentRecordId} {
-        allow read, write: if isAdmin() || isEditor();
+        // 認証済みユーザーは書き込み可能
+        allow write: if request.auth != null;
       }
     }
 
